@@ -9,7 +9,12 @@ from fastapi.testclient import TestClient
 
 from app.database import get_db
 from app.models import Base, Member, MemberSession, MemberToken
-from app.main import app, password_hasher
+from app.main import app, password_hasher, settings
+settings.api_allowed_origins = "http://testserver"
+settings.session_cookie_secure = False
+settings.smtp_host = "smtp.test"
+settings.smtp_from_email = "noreply@example.test"
+app.dependency_overrides
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
@@ -25,7 +30,7 @@ def override_db():
 
 app.dependency_overrides[get_db] = override_db
 Base.metadata.create_all(engine)
-client = TestClient(app)
+client = TestClient(app)\nfrom app import main as main_module\nmain_module.smtp_is_ready = lambda db: True\nmain_module.send_email = lambda db, recipient, subject, body: True
 
 
 def clear_db():
