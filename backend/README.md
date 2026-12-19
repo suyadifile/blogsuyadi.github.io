@@ -1,51 +1,42 @@
-# PionPerkasa Backend API — starter scaffold
+# PionPerkasa Backend API
 
-This folder is a development scaffold for a separate VPS API behind the GitHub Pages frontend. It is **not production-ready** and must not be exposed as a customer backend yet.
+Separate FastAPI/PostgreSQL backend for the GitHub Pages frontend. This branch is work in progress and must not be exposed as production/customer API until the remaining security and workflow checks pass.
 
-## Current endpoints
-- `GET /health`: service health only.
-- `GET /api/public/catalog`: intentionally empty until product/pricing rules are approved.
-- `GET /api/auth/session`: always unauthenticated; fail-closed placeholder.
-- Login/register/verify/recovery/logout and unknown API routes return HTTP 501. They do not pretend to authenticate or perform transactions.
+## Implemented in code
+- `GET /health`: API health/version.
+- `GET /api/public/catalog`: intentionally empty with `configured:false`; no fictional package names or prices.
+- `POST /api/auth/register`: validates and normalizes email, Argon2 hashes password, creates pending member and sends verification email when SMTP is configured.
+- `POST /api/auth/verify-email`: one-use, hashed 24-hour verification token activates member.
+- `POST /api/auth/resend-verification`: generic response to avoid account enumeration.
+- `POST /api/auth/login`: active/verified members only; random opaque HttpOnly secure cookie; DB stores only token digest.
+- `GET /api/auth/session`, `POST /api/auth/logout`, `GET /api/member/profile`.
+- `POST /api/auth/forgot-password`: generic response; sends 30-minute one-use reset link if account exists.
+- `POST /api/auth/reset-password`: Argon2 hash replacement and revokes all active sessions.
+- CORS allowlist and mutation Origin check; unknown API routes fail closed with HTTP 501.
 
-## Database and migrations
-PostgreSQL is the intended production database. Set `DATABASE_URL` in a private VPS environment file; never commit real credentials. Initial Alembic migration creates `members`, `member_sessions`, and `member_tokens`.
+## SMTP configuration
+Copy `.env.example` to a private `.env` file on the API VPS and set real SMTP values locally. Do not commit secrets or paste them into chat. Signup returns HTTP 503 until SMTP host and sender address are configured. Mail delivery has not yet been validated against a real provider.
 
-```bash
-cp .env.example .env
-# Edit .env and replace the sample password with a long random secret.
-source .venv/bin/activate
-export DATABASE_URL="$(grep '^DATABASE_URL=' .env | cut -d= -f2-)"
-alembic upgrade head
-alembic current
-```
+## Database
+PostgreSQL is the intended production database. Initial Alembic migration creates `members`, `member_sessions`, and `member_tokens`. Set `DATABASE_URL` privately and review migration/backup before applying to a database with existing data.
 
-The migration does not create a PostgreSQL role or database. Those must be provisioned separately with least privilege. Review generated SQL and take a backup before applying migrations to any database with existing data.
-
-## Local development
-Python 3.11+ recommended.
-
+## Local tests
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --host 127.0.0.1 --port 8765
-```
-
-Run tests:
-```bash
-pip install pytest httpx
+pip install -r requirements.txt pytest httpx
 PYTHONPATH=. pytest -q
 ```
 
-## Before staging or production
-1. Run migrations against a dedicated staging database and verify backup/restore.
-2. Implement password hashing (Argon2id), email verification, rate limits, secure session cookies, session rotation/revocation, CSRF protection, and recovery flow.
-3. Configure exact HTTPS frontend origins; don't use wildcard CORS with credentialed cookies.
-4. Implement admin auth separately with role checks, MFA/step-up, audit events, and server-side authorization for every action.
-5. Payment must be confirmed by signed provider webhook and reconciliation; browser redirects are not proof of payment.
-6. VPN account provisioning must use an isolated adapter/job queue, idempotency, safe retries, expiry handling, and audit logs. Do not expose panel/Xray credentials to frontend.
-7. Add secrets via VPS environment/secret storage only; never commit `.env`.
-8. Deploy to staging, test cookie/CORS/CSRF/session lifecycle, backups and restore, then review before production.
+Tests are authored for registration/session lifecycle and email token/recovery behavior, but latest branch CI/test results are not yet confirmed.
 
-No VPS, live service, payment provider, or VPN panel has been modified or connected by this scaffold.
+## Still not implemented / not proven
+1. Separate admin identities, authorization, MFA/step-up, and audit records.
+2. Rate limiting, abuse controls, mail delivery throttling, and CSRF token validation.
+3. Public/member/admin UI integration for verification and reset links.
+4. API HTTPS domain and reverse-proxy configuration.
+5. Real catalog/package rules, orders, payment provider/webhook reconciliation.
+6. VPN provisioning adapter/job queue, safe retries, expiry, and audit.
+7. Dedicated restricted Linux service user, deployment hardening, backup/restore, and browser E2E.
+
+No customer VPS, Xray, payment account, or existing production admin UI was modified by these GitHub changes.
