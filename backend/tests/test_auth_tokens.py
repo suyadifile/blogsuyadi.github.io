@@ -46,7 +46,7 @@ def test_verify_email_consumes_token_once(monkeypatch):
     monkeypatch.setattr(settings, "smtp_host", "smtp.test")
     monkeypatch.setattr(settings, "smtp_from_email", "noreply@example.com")
     sent = {}
-    monkeypatch.setattr("app.main.send_email", lambda recipient, subject, body: sent.setdefault("body", body) is None)
+    monkeypatch.setattr("app.main.send_email", lambda db, recipient, subject, body: sent.setdefault("body", body) is None)
     r = client.post("/api/auth/register", json={"email":"verify@example.com","display_name":"Verify User","password":"SecurePassword_1234"})
     assert r.status_code == 201
     raw = sent["body"].split("token=")[1]
