@@ -9,7 +9,7 @@ from app.database import get_db
 from app.models import Base, Member, MemberSession, MemberToken
 from app.main import app, settings, password_hasher, token_digest
 
-engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+engine = create_engine("sqlite:///./pytest-shared.db", connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 def override_db():
     db = SessionLocal()
