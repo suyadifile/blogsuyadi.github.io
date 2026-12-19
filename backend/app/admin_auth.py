@@ -171,14 +171,15 @@ def get_smtp(user: AdminUser=Depends(require_admin),db: Session=Depends(get_db))
 @router.put("/smtp")
 def put_smtp(payload: SMTPConfig,user: AdminUser=Depends(require_admin),db: Session=Depends(get_db)):
     # Empty password means preserve existing secret, never clear it accidentally.
-    for key,value in [("smtp.host",payload.host),("smtp.port",str(payload.port)),("smtp.username",payload.username),("smtp.from_email",payload.from_email),("smtp.from_name",payload.from_name),("smtp.starttls",str(payload.starttls).lower())]:
-        save_secret(db,key,value)
-    if payload.password: save_secret(db,"smtp.password",payload.password)
-    try: cipher()
+    try:
+        for key,value in [("smtp.host",payload.host),("smtp.port",str(payload.port)),("smtp.username",payload.username),("smtp.from_email",payload.from_email),("smtp.from_name",payload.from_name),("smtp.starttls",str(payload.starttls).lower())]:
+            save_secret(db,key,value)
+        if payload.password: save_secret(db,"smtp.password",payload.password)
+        cipher()
+        db.commit()
     except RuntimeError as exc:
         db.rollback()
         return JSONResponse(status_code=503,content={"error":{"code":"SETTINGS_ENCRYPTION_UNAVAILABLE","message":str(exc)}})
-    db.commit()
     return {"data":{"saved":True},"message":"Konfigurasi SMTP tersimpan terenkripsi di backend. Lakukan Test SMTP untuk memvalidasi koneksi."}
 
 @router.post("/smtp/test")
