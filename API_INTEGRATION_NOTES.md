@@ -5,14 +5,14 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 ## Frontend routes
 - `/` or `index.html`: public landing page and service catalog placeholder
 - `member.html`: member dashboard, account list, trial/order request, billing/deposit, login/register/recovery
-- `admin.html`: admin dashboard, members, VPN account lifecycle, servers/nodes, jobs, transactions, catalog, website/system settings, audit
+- `admin.html`: admin dashboard, members, VPN account lifecycle, servers/nodes, jobs, transactions, catalog, website/system settings, audit\n- `admin-login.html`: static admin login + conditional MFA challenge UI preview
 
 ## Current behavior
 - Static responsive HTML/CSS/JS.
 - Member/admin tables are empty states, not fabricated live records.
 - Demo forms display frontend notices and do not submit data.
 - Package prices and business rules are not hardcoded as actual products.
-- Admin preview is not protected by authentication and must not be treated as a production admin console.
+- Admin preview is not protected by authentication and must not be treated as a production admin console. `admin-login.html` is only an auth UX scaffold; it does not secure `admin.html` or establish a trusted session by itself.
 - UI assets shared by panels: `assets/panel.css`, `assets/panel.js`.
 
 ## Integration principles
@@ -31,7 +31,7 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 - `GET /api/public/catalog`: active packages and public service terms
 - `POST /api/auth/register`: registration request
 - `POST /api/auth/verify-email`: email OTP/verification
-- `POST /api/auth/login`: create authenticated session
+- `POST /api/auth/login`: create member authenticated session\n- `POST /api/admin/auth/login`: administrator login; return MFA challenge when policy requires\n- `POST /api/admin/auth/verify`: validate admin MFA challenge and establish secure session
 - `POST /api/auth/recovery`: password recovery request
 - `GET /api/member/profile`: authenticated member profile
 - `GET /api/member/accounts`: own VPN accounts and lifecycle status
