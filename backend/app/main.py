@@ -142,7 +142,7 @@ def token_digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def session_member(request: Request, db: Session = Depends(get_db)) -> Member | None:
+from app.catalog_orders import router as catalog_orders_router\napp.include_router(catalog_orders_router)\n\ndef session_member(request: Request, db: Session = Depends(get_db)) -> Member | None:
     raw = request.cookies.get(SESSION_COOKIE)
     if not raw:
         return None
