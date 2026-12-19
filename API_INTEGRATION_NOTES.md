@@ -72,3 +72,11 @@ Git commits confirm files were written to the repository. They do not alone prov
 - HTTP status guidance: 401 unauthenticated, 403 forbidden, 404 route/resource missing, 409 state conflict, 422 validation, 429 rate limited, 5xx backend failure.
 - `assets/api.js` now rejects malformed JSON and empty non-204 responses, and marks timeout/network/invalid-payload failures with structured codes. This is frontend transport validation, not proof that the backend response is semantically correct.
 - `assets/api-ui.js` maps common HTTP statuses to consistent user-facing messages. Backend must still enforce authorization, validation, idempotency, payment confirmation, and ownership checks.
+
+
+## Member dashboard summary (frontend draft)
+- Dashboard active-account count uses only account status values `active` or `aktif` (case-insensitive); unknown statuses are not counted as active.
+- Nearest expiry uses valid future `expires_at` timestamps from the member accounts response, parsed as date/time; expired or invalid timestamps are ignored. Backend should provide ISO 8601 timestamps with timezone.
+- Pending transaction count uses explicit statuses `pending`, `menunggu`, `menunggu pembayaran`, or `awaiting_payment` (case-insensitive). Other statuses are not guessed as pending.
+- Wallet balance is read only from `GET /api/member/wallet`, expected to return `balance` or `balance_label` directly or in a `data` wrapper. Currency and display formatting should be backend-defined; frontend does not calculate balance from transaction history.
+- These are frontend contract drafts only. No backend endpoint or real customer data is confirmed live.
