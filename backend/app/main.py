@@ -27,7 +27,7 @@ password_hasher = PasswordHasher()
 
 
 class Settings(BaseSettings):
-    api_allowed_origins: str = "https://pionperkasa.my.id,https://www.pionperkasa.my.id,https://member.pionperkasa.my.id"
+    api_allowed_origins: str = "https://pionperkasa.my.id,https://www.pionperkasa.my.id,https://member.pionperkasa.my.id,https://admin.pionperkasa.my.id"
     session_cookie_secure: bool = True
     smtp_host: str = ""
     smtp_port: int = 587
