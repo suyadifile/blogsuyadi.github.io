@@ -2,7 +2,7 @@
 (function () {
 "use strict";
 const api=window.PionPerkasaApi,ui=window.PionPerkasaApiUI;if(!api||!ui)return;
-const routes={catalog:"/api/public/catalog",profile:"/api/member/profile",accounts:"/api/member/accounts",orders:"/api/member/orders",transactions:"/api/member/transactions",wallet:"/api/member/wallet",login:"/api/auth/login",register:"/api/auth/register",recovery:"/api/auth/recovery",order:"/api/member/orders",deposit:"/api/member/deposits"};
+const routes={catalog:"/api/public/catalog",profile:"/api/member/profile",accounts:"/api/member/accounts",orders:"/api/member/orders",transactions:"/api/member/transactions",wallet:"/api/member/wallet",login:"/api/auth/login",register:"/api/auth/register",recovery:"/api/auth/forgot-password",order:"/api/member/orders",deposit:"/api/member/deposits"};
 const $=id=>document.getElementById(id),state=(target,kind,message)=>ui.showState(target,kind,message);
 const dataOf=p=>p&&typeof p==="object"&&p.data&&typeof p.data==="object"?p.data:p;
 const listOf=(p,keys)=>{const d=dataOf(p);if(Array.isArray(d))return d;for(const k of keys)if(d&&Array.isArray(d[k]))return d[k];return[];};
