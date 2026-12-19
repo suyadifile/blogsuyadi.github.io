@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import AdminSession, AdminUser, SystemSetting
+from app.models import AdminSession, AdminUser, SystemSetting, AdminAuditEvent
 
 router = APIRouter(prefix="/api/admin/auth", tags=["admin-auth"])
 COOKIE = "pp_admin_session"
@@ -165,7 +165,7 @@ def logout(request: Request,response: Response,db: Session=Depends(get_db)):
     if raw:
         record=db.scalar(select(AdminSession).where(AdminSession.token_hash==digest(raw)))
         if record and not record.revoked_at:
-            record.revoked_at=datetime.now(timezone.utc);db.commit()
+            record.revoked_at=datetime.now(timezone.utc)\n            db.add(AdminAuditEvent(id=str(uuid.uuid4()),admin_id=record.admin_id,action="admin.logout",target_type="admin_session",target_id=record.id,outcome="success",detail="Admin session revoked.",created_at=datetime.now(timezone.utc)))\n            db.commit()
     response.delete_cookie(COOKIE,path="/",httponly=True,secure=cfg.session_cookie_secure,samesite="strict")
     return {"data":{"authenticated":False},"message":"Sesi admin diakhiri."}
 
@@ -194,4 +194,4 @@ def test_smtp(payload: SMTPTest,user: AdminUser=Depends(require_admin),db: Sessi
         deliver(smtp_config(db),payload.recipient,"Test email PionPerkasa VPN","Email tes SMTP diminta dari Admin Panel. Jika email ini diterima, koneksi SMTP berhasil mengirim pesan.")
     except (OSError,smtplib.SMTPException,ValueError,RuntimeError) as exc:
         return JSONResponse(status_code=502,content={"error":{"code":"SMTP_TEST_FAILED","message":f"Test SMTP gagal: {str(exc)[:300]}"}})
-    return {"data":{"sent":True,"recipient":payload.recipient},"message":"Server SMTP menerima pesan tes untuk dikirim. Periksa inbox dan folder spam penerima."}
+    db.add(AdminAuditEvent(id=str(uuid.uuid4()),admin_id=user.id,action="settings.smtp.test",target_type="smtp",target_id="test-send",outcome="success",detail="SMTP test send accepted by server.",created_at=datetime.now(timezone.utc)))\n    db.commit()\n    return {"data":{"sent":True,"recipient":payload.recipient},"message":"Server SMTP menerima pesan tes untuk dikirim. Periksa inbox dan folder spam penerima."}
