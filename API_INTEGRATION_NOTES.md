@@ -64,3 +64,11 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 
 ## Deployment verification
 Git commits confirm files were written to the repository. They do not alone prove GitHub Pages build success, DNS/custom-domain propagation, or live browser rendering. Verify Pages workflow and test desktop/mobile after publish.
+
+
+## Response contract standardization (frontend guidance)
+- Recommended success envelope: `{ data: resource, meta: {} }`; list endpoints should return `data` as an array. Existing member renderers tolerate direct payloads and limited `data`/`items` wrappers for compatibility.
+- Recommended error envelope: `{ error: { code: "VALIDATION_ERROR", message: "Readable message", details: {} } }`. The adapter also reads a top-level `message` or a string/object `error` when available.
+- HTTP status guidance: 401 unauthenticated, 403 forbidden, 404 route/resource missing, 409 state conflict, 422 validation, 429 rate limited, 5xx backend failure.
+- `assets/api.js` now rejects malformed JSON and empty non-204 responses, and marks timeout/network/invalid-payload failures with structured codes. This is frontend transport validation, not proof that the backend response is semantically correct.
+- `assets/api-ui.js` maps common HTTP statuses to consistent user-facing messages. Backend must still enforce authorization, validation, idempotency, payment confirmation, and ownership checks.
