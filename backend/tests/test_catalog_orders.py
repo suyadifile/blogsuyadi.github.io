@@ -26,7 +26,7 @@ admin_auth.cfg.session_cookie_secure=False
 def reset():
     client.cookies.clear()
     with TestingSessionLocal() as db:
-        for model in [MemberOrder,AdminAuditEvent,CatalogProduct,AdminSession,AdminUser,MemberSession,Member]:
+        for model in [MemberOrder,AdminAuditEvent,CatalogProduct,AdminSession,AdminUser,MemberSession,MemberToken,Member]:
             db.query(model).delete()
         db.commit()
         db.add(AdminUser(id="admin-1",email_normalized="admin@example.test",display_name="Admin",password_hash=PasswordHasher().hash("secure-admin-password-123"),status="active"))
