@@ -109,7 +109,10 @@ class TokenInput(BaseModel):
     token: str = Field(min_length=20, max_length=200)
 
 class ResetPasswordInput(TokenInput):
-    password: str = Field(min_length=12, maxdef send_email(db: Session, recipient: str, subject: str, body: str) -> bool:
+    password: str = Field(min_length=12, max_length=128)
+
+
+def send_email(db: Session, recipient: str, subject: str, body: str) -> bool:
     """Send via admin-managed encrypted SMTP settings; secrets stay on backend."""
     try:
         from app.admin_auth import smtp_config, deliver
@@ -128,8 +131,6 @@ def smtp_is_ready(db: Session) -> bool:
         return bool(config["host"] and config["from_email"])
     except RuntimeError:
         return False
-
-return False
 
 def issue_token(db: Session, member: Member, purpose: str, lifetime: timedelta) -> str:
     raw = secrets.token_urlsafe(32)
