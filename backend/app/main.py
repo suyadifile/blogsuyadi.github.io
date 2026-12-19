@@ -81,7 +81,12 @@ def session_member(request: Request, db: Session = Depends(get_db)) -> Member | 
     if not raw:
         return None
     record = db.scalar(select(MemberSession).where(MemberSession.token_hash == token_digest(raw)))
-    if not record or record.revoked_at or record.expires_at <= datetime.now(timezone.utc):
+    if not record or record.revoked_at:
+        return None
+    expires_at = record.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at <= datetime.now(timezone.utc):
         return None
     return db.get(Member, record.member_id)
 
@@ -162,6 +167,13 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
             db.commit()
     response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, secure=settings.session_cookie_secure, samesite="lax")
     return {"data": {"authenticated": False}, "message": "Sesi diakhiri."}
+
+
+@app.get("/api/member/profile")
+def member_profile(member: Member | None = Depends(session_member)):
+    if not member:
+        return JSONResponse(status_code=401, content={"error": {"code": "AUTH_REQUIRED", "message": "Login diperlukan untuk melihat profil."}})
+    return {"data": {"id": member.id, "email": member.email_normalized, "display_name": member.display_name, "status": member.status, "created_at": member.created_at.isoformat() if member.created_at else None}}
 
 
 @app.get("/api/{path:path}")
