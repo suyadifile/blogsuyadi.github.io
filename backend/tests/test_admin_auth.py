@@ -10,7 +10,7 @@ from cryptography.fernet import Fernet
 from argon2 import PasswordHasher
 
 from app.database import get_db
-from app.models import Base,AdminUser,SystemSetting
+from app.models import Base,AdminUser,AdminSession,SystemSetting
 from app.main import app
 from app import admin_auth
 
@@ -28,8 +28,10 @@ admin_auth.cfg.session_cookie_secure=False
 admin_auth.cfg.api_allowed_origins="http://testserver"
 
 def reset():
+    client.cookies.clear()
     with TestingSessionLocal() as db:
         db.query(SystemSetting).delete()
+        db.query(AdminSession).delete()
         db.query(AdminUser).delete()
         db.commit()
         db.add(AdminUser(id="admin-1",email_normalized="owner@example.test",display_name="Owner",password_hash=PasswordHasher().hash("test-admin-password-123"),status="active"))
