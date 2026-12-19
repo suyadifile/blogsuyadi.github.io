@@ -54,7 +54,7 @@ class RegisterInput(BaseModel):
     @classmethod
     def validate_email(cls, value: str) -> str:
         value = value.strip().lower()
-        if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", value):
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
             raise ValueError("Format email tidak valid.")
         return value
 
