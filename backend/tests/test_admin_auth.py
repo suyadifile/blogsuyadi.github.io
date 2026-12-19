@@ -1,0 +1,77 @@
+import os
+os.environ.setdefault("DATABASE_URL","sqlite:///./pytest-admin-fallback.db")
+
+from datetime import datetime,timezone
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+from fastapi.testclient import TestClient
+from cryptography.fernet import Fernet
+from argon2 import PasswordHasher
+
+from app.database import get_db
+from app.models import Base,AdminUser,SystemSetting
+from app.main import app
+from app import admin_auth
+
+engine=create_engine("sqlite://",connect_args={"check_same_thread":False},poolclass=StaticPool)
+TestingSessionLocal=sessionmaker(bind=engine,autoflush=False,autocommit=False)
+def override_db():
+    db=TestingSessionLocal()
+    try: yield db
+    finally: db.close()
+app.dependency_overrides[get_db]=override_db
+Base.metadata.create_all(engine)
+client=TestClient(app)
+admin_auth.cfg.admin_settings_encryption_key=Fernet.generate_key().decode()
+admin_auth.cfg.session_cookie_secure=False
+admin_auth.cfg.api_allowed_origins="http://testserver"
+
+def reset():
+    with TestingSessionLocal() as db:
+        db.query(SystemSetting).delete()
+        db.query(AdminUser).delete()
+        db.commit()
+        db.add(AdminUser(id="admin-1",email_normalized="owner@example.test",display_name="Owner",password_hash=PasswordHasher().hash("test-admin-password-123"),status="active"))
+        db.commit()
+
+def test_admin_login_cookie_and_session():
+    reset()
+    r=client.post("/api/admin/auth/login",json={"email":"OWNER@example.test","password":"test-admin-password-123"})
+    assert r.status_code==200 and r.json()["data"]["authenticated"] is True
+    assert "pp_admin_session" in r.cookies
+    assert client.get("/api/admin/auth/session").json()["data"]["authenticated"] is True
+
+def test_smtp_settings_require_admin_and_hide_secret():
+    reset()
+    denied=client.get("/api/admin/auth/smtp")
+    assert denied.status_code==401
+    client.post("/api/admin/auth/login",json={"email":"owner@example.test","password":"test-admin-password-123"})
+    saved=client.put("/api/admin/auth/smtp",json={"host":"smtp.example.test","port":587,"username":"smtp-user","password":"smtp-secret","from_email":"noreply@example.test","from_name":"Pion VPN","starttls":True})
+    assert saved.status_code==200
+    response=client.get("/api/admin/auth/smtp")
+    assert response.status_code==200
+    assert response.json()["data"]["password_configured"] is True
+    assert "smtp-secret" not in response.text
+    with TestingSessionLocal() as db:
+        row=db.get(SystemSetting,"smtp.password")
+        assert row and "smtp-secret" not in row.value_encrypted
+        assert admin_auth.read_secret(db,"smtp.password")=="smtp-secret"
+
+def test_smtp_test_calls_delivery_and_returns_real_result(monkeypatch):
+    reset()
+    client.post("/api/admin/auth/login",json={"email":"owner@example.test","password":"test-admin-password-123"})
+    client.put("/api/admin/auth/smtp",json={"host":"smtp.example.test","port":587,"username":"","password":"","from_email":"noreply@example.test","from_name":"Pion VPN","starttls":True})
+    called={}
+    def fake_deliver(conf,recipient,subject,body):
+        called.update(recipient=recipient,subject=subject,host=conf["host"])
+    monkeypatch.setattr(admin_auth,"deliver",fake_deliver)
+    result=client.post("/api/admin/auth/smtp/test",json={"recipient":"inbox@example.test"})
+    assert result.status_code==200 and result.json()["data"]["sent"] is True
+    assert called["recipient"]=="inbox@example.test" and called["host"]=="smtp.example.test"
+
+def test_admin_logout_revokes_session():
+    reset()
+    client.post("/api/admin/auth/login",json={"email":"owner@example.test","password":"test-admin-password-123"})
+    assert client.post("/api/admin/auth/logout").status_code==200
+    assert client.get("/api/admin/auth/session").json()["data"]["authenticated"] is False
