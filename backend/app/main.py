@@ -162,7 +162,6 @@ def health():
     return {"data": {"status": "ok", "service": "pionperkasa-api", "version": app.version}}
 
 
-    return {"data": [], "meta": {"count": 0, "configured": False}}
 
 
 @app.post("/api/auth/register", status_code=201)
@@ -295,5 +294,5 @@ def protected_routes_not_ready(path: str):
 
 
 
-fromfromfromfrom app.catalog_orders import router as catalog_orders_router
-app.include_router(catalog_orders_router)
+from app.admin_auth import router as admin_auth_router\nfrom app.catalog_orders import router as catalog_orders_router
+app.include_router(admin_auth_router)\napp.include_router(catalog_orders_router)
