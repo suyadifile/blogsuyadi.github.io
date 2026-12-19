@@ -162,8 +162,6 @@ def health():
     return {"data": {"status": "ok", "service": "pionperkasa-api", "version": app.version}}
 
 
-@app.get("/api/public/catalog")
-def public_catalog():
     return {"data": [], "meta": {"count": 0, "configured": False}}
 
 
