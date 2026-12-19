@@ -294,5 +294,7 @@ def protected_routes_not_ready(path: str):
 
 
 
-from app.admin_auth import router as admin_auth_router\nfrom app.catalog_orders import router as catalog_orders_router
-app.include_router(admin_auth_router)\napp.include_router(catalog_orders_router)
+from app.admin_auth import router as admin_auth_router
+from app.catalog_orders import router as catalog_orders_router
+app.include_router(admin_auth_router)
+app.include_router(catalog_orders_router)
