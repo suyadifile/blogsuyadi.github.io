@@ -95,10 +95,10 @@
       return;
     }
     // Never request privileged admin resources until backend confirms an admin session.
-    const session = global.PionPerkasaSessionUI;
+    const session = global.PionPerkasaAdminSession;
     if (!session || !session.isChecked()) {
       routes.forEach(route => ui.showState(messageFor(route.section), "loading", "Menunggu pemeriksaan sesi admin oleh backend…"));
-      global.addEventListener("pionperkasa-session-change", event => {
+      global.addEventListener("pionperkasa-admin-session-change", event => {
         if (event.detail && event.detail.checked && event.detail.authenticated) routes.forEach(route => load(route));
         else if (event.detail && event.detail.checked && !event.detail.authenticated) routes.forEach(route => ui.showState(messageFor(route.section), "idle", "Data admin terkunci — login admin dan sesi valid diperlukan."));
       }, { once: true });
