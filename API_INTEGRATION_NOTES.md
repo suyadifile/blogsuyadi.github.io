@@ -80,3 +80,12 @@ Git commits confirm files were written to the repository. They do not alone prov
 - Pending transaction count uses explicit statuses `pending`, `menunggu`, `menunggu pembayaran`, or `awaiting_payment` (case-insensitive). Other statuses are not guessed as pending.
 - Wallet balance is read only from `GET /api/member/wallet`, expected to return `balance` or `balance_label` directly or in a `data` wrapper. Currency and display formatting should be backend-defined; frontend does not calculate balance from transaction history.
 - These are frontend contract drafts only. No backend endpoint or real customer data is confirmed live.
+
+
+## Order / deposit frontend response handling
+- A successful HTTP response is displayed as a backend response only; frontend must not imply payment is settled or VPN credentials are provisioned.
+- Recommended order response: `{ "request_id": "...", "status": "pending_review", "message": "..." }`. The backend should return a stable order/request ID and a lifecycle status such as `pending_review`, `awaiting_payment`, `paid`, `provisioning`, `active`, `failed`, or `cancelled`.
+- Recommended deposit response: `{ "deposit_id": "...", "status": "awaiting_payment", "payment_url": "...", "expires_at": "...", "message": "..." }`. Frontend should show the payment link only when it is a valid HTTPS URL from the trusted backend. Do not treat a browser redirect as proof of payment; payment status must be verified by backend webhook/provider reconciliation.
+- If backend response lacks an identifier or explicit status, show a neutral “response received, status not provided” message. Avoid interpreting a 2xx response as final completion.
+- Error responses should use the documented structured error envelope and expose safe user-facing messages only; never render raw stack traces or provider secrets.
+- These are API contract recommendations, not evidence that backend order, billing, or payment processing exists.
