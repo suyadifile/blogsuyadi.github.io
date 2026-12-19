@@ -11,7 +11,8 @@ from argon2 import PasswordHasher
 
 from app.database import get_db
 from app.models import Base,AdminUser,AdminSession,SystemSetting,AdminAuditEvent
-from app.main import app
+from app.main import app, settings
+settings.api_allowed_origins = "http://testserver"
 from app import admin_auth
 
 engine=create_engine("sqlite://",connect_args={"check_same_thread":False},poolclass=StaticPool)
