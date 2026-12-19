@@ -1,6 +1,6 @@
 """Persistent member, session, and one-time token storage for PionPerkasa API."""
 from datetime import datetime, timezone
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, Text, func
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, String, Text, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -100,7 +100,7 @@ class CatalogProduct(Base):
     label: Mapped[str] = mapped_column(String(120), default="PionPerkasa VPN")
     description: Mapped[str] = mapped_column(Text, default="")
     currency: Mapped[str] = mapped_column(String(3), default="IDR")
-    price_minor: Mapped[int] = mapped_column(nullable=False)
+    price_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
     duration_days: Mapped[int] = mapped_column(nullable=False)
     features_json: Mapped[str] = mapped_column(Text, default="[]")
     status: Mapped[str] = mapped_column(String(24), default="draft", index=True)
@@ -132,7 +132,7 @@ class MemberOrder(Base):
     product_id: Mapped[str] = mapped_column(ForeignKey("catalog_products.id", ondelete="RESTRICT"), index=True)
     order_number: Mapped[str] = mapped_column(String(40), unique=True, index=True)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
-    amount_minor: Mapped[int] = mapped_column(nullable=False)
+    amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="pending_payment", index=True)
     payment_reference: Mapped[str | None] = mapped_column(String(160), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
