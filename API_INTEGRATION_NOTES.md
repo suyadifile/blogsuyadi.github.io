@@ -44,7 +44,7 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 - `GET/POST /api/admin/members`: member listing and permitted management
 - `GET/POST /api/admin/accounts`: account lifecycle requests
 - `GET/POST /api/admin/servers` and `/api/admin/nodes`: server/node management
-- `GET /api/admin/jobs`: provisioning job status
+- `GET /api/admin/jobs`: provisioning job status\n- `GET /api/admin/transactions`: admin transaction listing (read-only UI scaffold)
 - `GET/POST /api/admin/catalog`: package catalog management
 - `GET/POST /api/admin/settings`: non-secret website/system settings
 - `GET /api/admin/audit`: permission-restricted audit log
