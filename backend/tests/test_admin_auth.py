@@ -10,7 +10,7 @@ from cryptography.fernet import Fernet
 from argon2 import PasswordHasher
 
 from app.database import get_db
-from app.models import Base,AdminUser,AdminSession,SystemSetting
+from app.models import Base,AdminUser,AdminSession,SystemSetting,AdminAuditEvent
 from app.main import app
 from app import admin_auth
 
