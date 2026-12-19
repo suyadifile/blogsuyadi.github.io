@@ -89,3 +89,66 @@ class SystemSetting(Base):
     key: Mapped[str] = mapped_column(String(80), primary_key=True)
     value_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+class CatalogProduct(Base):
+    """Admin-managed public product catalog; prices remain integer minor currency units."""
+    __tablename__ = "catalog_products"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    slug: Mapped[str] = mapped_column(String(100), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    label: Mapped[str] = mapped_column(String(120), default="PionPerkasa VPN")
+    description: Mapped[str] = mapped_column(Text, default="")
+    currency: Mapped[str] = mapped_column(String(3), default="IDR")
+    price_minor: Mapped[int] = mapped_column(nullable=False)
+    duration_days: Mapped[int] = mapped_column(nullable=False)
+    features_json: Mapped[str] = mapped_column(Text, default="[]")
+    status: Mapped[str] = mapped_column(String(24), default="draft", index=True)
+    sort_order: Mapped[int] = mapped_column(default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class AdminAuditEvent(Base):
+    """Append-only administrative action log, excluding passwords and secret payloads."""
+    __tablename__ = "admin_audit_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    admin_id: Mapped[str | None] = mapped_column(ForeignKey("admin_users.id", ondelete="SET NULL"), index=True, nullable=True)
+    action: Mapped[str] = mapped_column(String(100), index=True)
+    target_type: Mapped[str] = mapped_column(String(80), default="")
+    target_id: Mapped[str] = mapped_column(String(100), default="")
+    outcome: Mapped[str] = mapped_column(String(24), default="success")
+    detail: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class MemberOrder(Base):
+    """Member purchase intent and payment/provisioning lifecycle; no fake payment success."""
+    __tablename__ = "member_orders"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    member_id: Mapped[str] = mapped_column(ForeignKey("members.id", ondelete="RESTRICT"), index=True)
+    product_id: Mapped[str] = mapped_column(ForeignKey("catalog_products.id", ondelete="RESTRICT"), index=True)
+    order_number: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    amount_minor: Mapped[int] = mapped_column(nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="pending_payment", index=True)
+    payment_reference: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    provisioned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PaymentEvent(Base):
+    """Payment provider event IDs provide idempotency and reconciliation."""
+    __tablename__ = "payment_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(60), index=True)
+    provider_event_id: Mapped[str] = mapped_column(String(180), unique=True, index=True)
+    order_id: Mapped[str] = mapped_column(ForeignKey("member_orders.id", ondelete="RESTRICT"), index=True)
+    event_type: Mapped[str] = mapped_column(String(80))
+    verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
