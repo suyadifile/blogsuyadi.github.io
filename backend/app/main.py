@@ -208,7 +208,7 @@ def resend_verification(payload: EmailInput, db: Session = Depends(get_db)):
     if not member or member.status != "pending_verification" or not smtp_is_ready(db): return generic
     token = issue_token(db, member, "email_verification", timedelta(hours=24))
     url = f"{settings.member_frontend_url.rstrip('/')}/verify-email.html?token={token}"
-    if send_email(member.email_normalized, "Verifikasi akun PionPerkasa VPN", f"Verifikasi (berlaku 24 jam):\\n{url}"): db.commit()
+    if send_email(db, member.email_normalized, "Verifikasi akun PionPerkasa VPN", f"Verifikasi (berlaku 24 jam):\\n{url}"): db.commit()
     else: db.rollback()
     return generic
 
@@ -216,10 +216,10 @@ def resend_verification(payload: EmailInput, db: Session = Depends(get_db)):
 def forgot_password(payload: EmailInput, db: Session = Depends(get_db)):
     generic = {"data":{"accepted":True},"message":"Jika email terdaftar, instruksi reset akan dikirim."}
     member = db.scalar(select(Member).where(Member.email_normalized == payload.email))
-    if not member or member.status != "active" or not settings.mail_ready: return generic
+    if not member or member.status != "active" or not smtp_is_ready(db): return generic
     token = issue_token(db, member, "password_reset", timedelta(minutes=30))
     url = f"{settings.member_frontend_url.rstrip('/')}/reset-password.html?token={token}"
-    if send_email(member.email_normalized, "Reset password PionPerkasa VPN", f"Reset password (berlaku 30 menit):\\n{url}"): db.commit()
+    if send_email(db, member.email_normalized, "Reset password PionPerkasa VPN", f"Reset password (berlaku 30 menit):\\n{url}"): db.commit()
     else: db.rollback()
     return generic
 
