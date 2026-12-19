@@ -1,0 +1,61 @@
+# PionPerkasa VPN Web Panel — Frontend / API Integration Notes
+
+This repository hosts the static public website and panel UI on GitHub Pages. It is not the VPN server or backend. No credentials, payment secrets, private keys, or live customer records belong in this repository.
+
+## Frontend routes
+- `/` or `index.html`: public landing page and service catalog placeholder
+- `member.html`: member dashboard, account list, trial/order request, billing/deposit, login/register/recovery
+- `admin.html`: admin dashboard, members, VPN account lifecycle, servers/nodes, jobs, transactions, catalog, website/system settings, audit
+
+## Current behavior
+- Static responsive HTML/CSS/JS.
+- Member/admin tables are empty states, not fabricated live records.
+- Demo forms display frontend notices and do not submit data.
+- Package prices and business rules are not hardcoded as actual products.
+- Admin preview is not protected by authentication and must not be treated as a production admin console.
+- UI assets shared by panels: `assets/panel.css`, `assets/panel.js`.
+
+## Integration principles
+1. Keep GitHub Pages as public frontend only; put API, authentication, billing, provisioning, and database in a separate backend.
+2. Configure a single API base URL in a non-secret frontend config (for example `assets/config.js`) only when the backend endpoint is finalized. Public URLs are not secrets.
+3. Use HTTPS and strict CORS allowlisting for the public site origin.
+4. Use backend-managed secure sessions (prefer HttpOnly, Secure, SameSite cookies) or a documented token approach; never store admin secrets or payment gateway keys in localStorage or source code.
+5. Admin API must enforce authentication, role permissions, step-up/MFA for sensitive operations, rate limiting, and audit events server-side. Hiding buttons in frontend is not access control.
+6. Validate all inputs server-side. Treat frontend validation as usability only.
+7. Never report a payment as successful based only on browser redirect or user upload. Verify gateway/webhook server-side.
+8. Provisioning actions should be asynchronous jobs with idempotency, status tracking, safe retries, and audit trail.
+9. Only show a member their own accounts and configuration. Avoid logging credentials/config URIs in browser console or analytics.
+10. Serve QR/config details only after authenticated API authorization; support revoke/rotate if backend policy allows.
+
+## Suggested API resource contract (draft, not implemented)
+- `GET /api/public/catalog`: active packages and public service terms
+- `POST /api/auth/register`: registration request
+- `POST /api/auth/verify-email`: email OTP/verification
+- `POST /api/auth/login`: create authenticated session
+- `POST /api/auth/recovery`: password recovery request
+- `GET /api/member/profile`: authenticated member profile
+- `GET /api/member/accounts`: own VPN accounts and lifecycle status
+- `GET /api/member/accounts/{id}/config`: authorized configuration/QR response
+- `POST /api/member/orders`: create trial/purchase order request
+- `GET /api/member/orders`: own order history/status
+- `POST /api/member/deposits`: create deposit/payment intent
+- `GET /api/member/transactions`: own transaction history
+- `GET /api/admin/dashboard`: role-protected operational summary
+- `GET/POST /api/admin/members`: member listing and permitted management
+- `GET/POST /api/admin/accounts`: account lifecycle requests
+- `GET/POST /api/admin/servers` and `/api/admin/nodes`: server/node management
+- `GET /api/admin/jobs`: provisioning job status
+- `GET/POST /api/admin/catalog`: package catalog management
+- `GET/POST /api/admin/settings`: non-secret website/system settings
+- `GET /api/admin/audit`: permission-restricted audit log
+
+## Contract conventions to decide with backend
+- JSON request/response format and error envelope
+- Pagination, filtering, sorting, and date/time format (UTC ISO 8601)
+- Stable resource IDs and idempotency keys for order/payment/provisioning actions
+- Session expiry, logout, CSRF protections, OTP/MFA flow, and admin roles
+- Account expiry semantics and Xray delete confirmation/retry behavior
+- Package attributes and pricing are supplied by backend catalog, not frontend assumptions
+
+## Deployment verification
+Git commits confirm files were written to the repository. They do not alone prove GitHub Pages build success, DNS/custom-domain propagation, or live browser rendering. Verify Pages workflow and test desktop/mobile after publish.
