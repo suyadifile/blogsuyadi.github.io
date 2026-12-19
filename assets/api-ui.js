@@ -1,40 +1,9 @@
-/* Shared API UI states. This does not submit forms or invent backend endpoints. */
-(function (global) {
-  "use strict";
-  function showState(target, kind, message) {
-    const el = typeof target === "string" ? document.querySelector(target) : target;
-    if (!el) return;
-    el.textContent = message || "";
-    el.dataset.state = kind || "idle";
-    el.setAttribute("role", kind === "error" ? "alert" : "status");
-    el.classList.remove("api-state-loading", "api-state-error", "api-state-success", "api-state-idle");
-    el.classList.add("api-state-" + (["loading", "error", "success"].includes(kind) ? kind : "idle"));
-  }
-  function setBusy(button, busy, busyText) {
-    if (!button) return;
-    if (busy) {
-      if (!button.dataset.originalText) button.dataset.originalText = button.textContent;
-      button.disabled = true;
-      button.setAttribute("aria-busy", "true");
-      button.textContent = busyText || "Memproses…";
-    } else {
-      button.disabled = false;
-      button.removeAttribute("aria-busy");
-      if (button.dataset.originalText) button.textContent = button.dataset.originalText;
-      delete button.dataset.originalText;
-    }
-  }
-  function formatError(error) {
-    if (error && error.status === 401) return "Sesi tidak aktif atau autentikasi diperlukan.";
-    if (error && error.status === 403) return "Akses ditolak. Periksa hak akses akun.";
-    if (error && error.status === 429) return "Terlalu banyak permintaan. Coba lagi nanti.";
-    return error && error.message ? error.message : "Terjadi kesalahan yang tidak diketahui.";
-  }
-  function apiStatus() {
-    return global.PionPerkasaApi && global.PionPerkasaApi.isConfigured()
-      ? "API origin dikonfigurasi; backend tetap perlu diuji."
-      : "API belum dikonfigurasi — halaman tetap dalam mode preview.";
-  }
-  global.PionPerkasaApiUI = Object.freeze({ showState, setBusy, formatError, apiStatus });
-  document.querySelectorAll("[data-api-status]").forEach(el => showState(el, "idle", apiStatus()));
+/* Shared API UI state and normalized error messages. */
+(function(global){
+"use strict";
+function showState(target,kind,message){const el=typeof target==="string"?document.querySelector(target):target;if(!el)return;el.textContent=message||"";el.dataset.state=kind||"idle";el.setAttribute("role",kind==="error"?"alert":"status");el.classList.remove("api-state-loading","api-state-error","api-state-success","api-state-idle");el.classList.add("api-state-"+(["loading","error","success"].includes(kind)?kind:"idle"));}
+function setBusy(button,busy,busyText){if(!button)return;if(busy){if(!button.dataset.originalText)button.dataset.originalText=button.textContent;button.disabled=true;button.setAttribute("aria-busy","true");button.textContent=busyText||"Memproses…";}else{button.disabled=false;button.removeAttribute("aria-busy");if(button.dataset.originalText)button.textContent=button.dataset.originalText;delete button.dataset.originalText;}}
+function formatError(error){const s=error&&Number(error.status),c=error&&error.code;if(s===401)return"Sesi tidak aktif atau autentikasi diperlukan.";if(s===403)return"Akses ditolak. Periksa hak akses akun.";if(s===404)return"Endpoint atau data tidak ditemukan.";if(s===409)return"Permintaan bentrok dengan status saat ini. Muat ulang data lalu coba lagi.";if(s===422)return"Data permintaan tidak valid. Periksa input.";if(s===429)return"Terlalu banyak permintaan. Coba lagi nanti.";if(s>=500)return"Backend mengalami gangguan. Coba lagi nanti.";if(c==="TIMEOUT")return"Permintaan API melewati batas waktu.";if(c==="NETWORK_ERROR")return"Tidak dapat terhubung ke API backend.";if(c==="INVALID_JSON")return"Format respons backend tidak valid.";if(c==="EMPTY_RESPONSE")return"Backend tidak mengembalikan data yang diharapkan.";return error&&error.message?error.message:"Terjadi kesalahan yang tidak diketahui.";}
+function apiStatus(){return global.PionPerkasaApi&&global.PionPerkasaApi.isConfigured()?"API origin dikonfigurasi; backend dan kontrak tetap perlu diuji.":"API belum dikonfigurasi — halaman tetap dalam mode preview.";}
+global.PionPerkasaApiUI=Object.freeze({showState,setBusy,formatError,apiStatus});document.querySelectorAll("[data-api-status]").forEach(el=>showState(el,"idle",apiStatus()));
 })(window);
