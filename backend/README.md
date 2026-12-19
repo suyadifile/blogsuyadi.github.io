@@ -4,15 +4,29 @@ This folder is a development scaffold for a separate VPS API behind the GitHub P
 
 ## Current endpoints
 - `GET /health`: service health only.
-- `GET /api/public/catalog`: intentionally empty until approved product rules/prices exist.
+- `GET /api/public/catalog`: intentionally empty until product/pricing rules are approved.
 - `GET /api/auth/session`: always unauthenticated; fail-closed placeholder.
 - Login/register/verify/recovery/logout and unknown API routes return HTTP 501. They do not pretend to authenticate or perform transactions.
 
-## Local development
-Python 3.11+ recommended for this scaffold.
+## Database and migrations
+PostgreSQL is the intended production database. Set `DATABASE_URL` in a private VPS environment file; never commit real credentials. Initial Alembic migration creates `members`, `member_sessions`, and `member_tokens`.
 
 ```bash
-python -m venv .venv
+cp .env.example .env
+# Edit .env and replace the sample password with a long random secret.
+source .venv/bin/activate
+export DATABASE_URL="$(grep '^DATABASE_URL=' .env | cut -d= -f2-)"
+alembic upgrade head
+alembic current
+```
+
+The migration does not create a PostgreSQL role or database. Those must be provisioned separately with least privilege. Review generated SQL and take a backup before applying migrations to any database with existing data.
+
+## Local development
+Python 3.11+ recommended.
+
+```bash
+python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --host 127.0.0.1 --port 8765
@@ -21,11 +35,11 @@ uvicorn app.main:app --host 127.0.0.1 --port 8765
 Run tests:
 ```bash
 pip install pytest httpx
-pytest -q
+PYTHONPATH=. pytest -q
 ```
 
 ## Before staging or production
-1. Implement persistent database migrations and account/member model; select PostgreSQL for production unless an explicit operational decision favors another DB.
+1. Run migrations against a dedicated staging database and verify backup/restore.
 2. Implement password hashing (Argon2id), email verification, rate limits, secure session cookies, session rotation/revocation, CSRF protection, and recovery flow.
 3. Configure exact HTTPS frontend origins; don't use wildcard CORS with credentialed cookies.
 4. Implement admin auth separately with role checks, MFA/step-up, audit events, and server-side authorization for every action.
