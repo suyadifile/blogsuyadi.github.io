@@ -8,7 +8,7 @@ from sqlalchemy.pool import StaticPool
 from fastapi.testclient import TestClient
 
 from app.database import get_db
-from app.models import Base, Member, MemberSession
+from app.models import Base, Member, MemberSession, MemberToken
 from app.main import app, password_hasher
 
 engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
