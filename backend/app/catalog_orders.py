@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import AdminAuditEvent, AdminUser, CatalogProduct, MemberOrder, Member
 from app.admin_auth import require_admin, require_admin_origin
-from app.main import session_member
+
 
 router=APIRouter(tags=["catalog-orders"])
 
