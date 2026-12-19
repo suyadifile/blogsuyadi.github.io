@@ -14,8 +14,15 @@ Separate FastAPI/PostgreSQL backend for the GitHub Pages frontend. This branch i
 - `POST /api/auth/reset-password`: Argon2 hash replacement and revokes all active sessions.
 - CORS allowlist and mutation Origin check; unknown API routes fail closed with HTTP 501.
 
-## SMTP configuration
-Copy `.env.example` to a private `.env` file on the API VPS and set real SMTP values locally. Do not commit secrets or paste them into chat. Signup returns HTTP 503 until SMTP host and sender address are configured. Mail delivery has not yet been validated against a real provider.
+## Admin authentication and SMTP settings
+- Admin identities and cookie-backed sessions are separate from member accounts. Create the first admin interactively with `python scripts/create_admin.py` from backend root after applying migration 0002.
+- Admin login: `POST /api/admin/auth/login`; session: `GET /api/admin/auth/session`; logout: `POST /api/admin/auth/logout`.
+- SMTP settings are admin-session-only: `GET/PUT /api/admin/auth/smtp`; test send: `POST /api/admin/auth/smtp/test`.
+- SMTP credentials are encrypted with Fernet before persistence. `ADMIN_SETTINGS_ENCRYPTION_KEY` is a private VPS-only Fernet key; losing it makes stored credentials unreadable. Never commit or send it in chat.
+- Admin Panel now includes SMTP host, port, username, password, sender, STARTTLS, save, and test-send forms. Password is never returned by settings GET; blank password preserves existing secret.
+- Member verification/resend and password reset email delivery use this stored Admin Panel configuration. Registration remains unavailable until SMTP host/from address are configured.
+- Test-send success means the SMTP server accepted the message, not guaranteed inbox delivery; verify inbox and spam.
+- Real SMTP provider testing has not yet been performed.
 
 ## Database
 PostgreSQL is the intended production database. Initial Alembic migration creates `members`, `member_sessions`, and `member_tokens`. Set `DATABASE_URL` privately and review migration/backup before applying to a database with existing data.
