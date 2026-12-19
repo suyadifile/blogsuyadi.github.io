@@ -2,7 +2,9 @@
 import hashlib
 import re
 import secrets
+import smtplib
 import uuid
+from email.message import EmailMessage
 from datetime import datetime, timedelta, timezone
 
 from argon2 import PasswordHasher
@@ -12,12 +14,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Member, MemberSession
+from app.models import Member, MemberSession, MemberToken
 
 SESSION_COOKIE = "pp_member_session"
 SESSION_HOURS = 24
@@ -27,7 +29,19 @@ password_hasher = PasswordHasher()
 class Settings(BaseSettings):
     api_allowed_origins: str = "https://pionperkasa.my.id,https://www.pionperkasa.my.id,https://member.pionperkasa.my.id"
     session_cookie_secure: bool = True
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = ""
+    smtp_from_name: str = "PionPerkasa VPN"
+    member_frontend_url: str = "https://member.pionperkasa.my.id"
+    smtp_starttls: bool = True
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @property
+    def mail_ready(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from_email)
 
     @property
     def origins(self) -> list[str]:
@@ -35,7 +49,7 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-app = FastAPI(title="PionPerkasa API", version="0.2.0", docs_url=None, redoc_url=None)
+app = FastAPI(title="PionPerkasa API", version="0.3.0", docs_url=None, redoc_url=None)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.origins,
@@ -80,6 +94,42 @@ class LoginInput(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+
+class EmailInput(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", value):
+            raise ValueError("Format email tidak valid.")
+        return value
+
+class TokenInput(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+
+class ResetPasswordInput(TokenInput):
+    password: str = Field(min_length=12, max_length=128)
+
+def send_email(recipient: str, subject: str, body: str) -> bool:
+    if not settings.mail_ready: return False
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = subject, f"{settings.smtp_from_name} <{settings.smtp_from_email}>", recipient
+    msg.set_content(body)
+    try:
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as smtp:
+            if settings.smtp_starttls: smtp.starttls()
+            if settings.smtp_username: smtp.login(settings.smtp_username, settings.smtp_password)
+            smtp.send_message(msg)
+        return True
+    except (OSError, smtplib.SMTPException): return False
+
+def issue_token(db: Session, member: Member, purpose: str, lifetime: timedelta) -> str:
+    raw = secrets.token_urlsafe(32)
+    db.execute(update(MemberToken).where(MemberToken.member_id == member.id, MemberToken.purpose == purpose, MemberToken.consumed_at.is_(None)).values(consumed_at=datetime.now(timezone.utc)))
+    db.add(MemberToken(id=str(uuid.uuid4()), member_id=member.id, purpose=purpose, token_hash=token_digest(raw), expires_at=datetime.now(timezone.utc) + lifetime))
+    return raw
+
 def token_digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
@@ -111,26 +161,73 @@ def public_catalog():
 
 @app.post("/api/auth/register", status_code=201)
 def register(payload: RegisterInput, db: Session = Depends(get_db)):
-    existing = db.scalar(select(Member).where(Member.email_normalized == payload.email))
-    if existing:
-        return JSONResponse(status_code=409, content={"error": {"code": "EMAIL_EXISTS", "message": "Email sudah terdaftar."}})
-    member = Member(
-        id=str(uuid.uuid4()),
-        email_normalized=payload.email,
-        display_name=payload.display_name,
-        password_hash=password_hasher.hash(payload.password),
-        status="pending_verification",
-        email_verified_at=None,
-    )
+    if not settings.mail_ready:
+        return JSONResponse(status_code=503, content={"error":{"code":"EMAIL_DELIVERY_UNAVAILABLE","message":"SMTP verifikasi belum dikonfigurasi; pendaftaran belum tersedia."}})
+    if db.scalar(select(Member).where(Member.email_normalized == payload.email)):
+        return JSONResponse(status_code=409, content={"error":{"code":"EMAIL_EXISTS","message":"Email sudah terdaftar."}})
+    member = Member(id=str(uuid.uuid4()), email_normalized=payload.email, display_name=payload.display_name, password_hash=password_hasher.hash(payload.password), status="pending_verification", email_verified_at=None)
     db.add(member)
     try:
+        db.flush()
+        token = issue_token(db, member, "email_verification", timedelta(hours=24))
+        url = f"{settings.member_frontend_url.rstrip('/')}/verify-email.html?token={token}"
+        if not send_email(member.email_normalized, "Verifikasi akun PionPerkasa VPN", f"Halo {member.display_name}, verifikasi akun (berlaku 24 jam):\\n{url}"):
+            db.rollback()
+            return JSONResponse(status_code=503, content={"error":{"code":"EMAIL_SEND_FAILED","message":"Email gagal dikirim. Pendaftaran tidak disimpan."}})
         db.commit()
     except IntegrityError:
         db.rollback()
-        return JSONResponse(status_code=409, content={"error": {"code": "EMAIL_EXISTS", "message": "Email sudah terdaftar."}})
-    return {"data": {"id": member.id, "email": member.email_normalized, "display_name": member.display_name, "status": member.status}, "message": "Registrasi tercatat. Akun harus diverifikasi sebelum login."}
+        return JSONResponse(status_code=409, content={"error":{"code":"EMAIL_EXISTS","message":"Email sudah terdaftar."}})
+    return {"data":{"id":member.id,"email":member.email_normalized,"display_name":member.display_name,"status":member.status},"message":"Registrasi tercatat. Periksa inbox/spam untuk tautan verifikasi."}
 
+@app.post("/api/auth/verify-email")
+def verify_email(payload: TokenInput, db: Session = Depends(get_db)):
+    token = db.scalar(select(MemberToken).where(MemberToken.token_hash == token_digest(payload.token), MemberToken.purpose == "email_verification"))
+    if not token or token.consumed_at: return JSONResponse(status_code=400, content={"error":{"code":"INVALID_OR_USED_TOKEN","message":"Token tidak valid atau sudah digunakan."}})
+    expiry = token.expires_at.replace(tzinfo=timezone.utc) if token.expires_at.tzinfo is None else token.expires_at
+    if expiry <= datetime.now(timezone.utc): return JSONResponse(status_code=400, content={"error":{"code":"TOKEN_EXPIRED","message":"Token kedaluwarsa; minta tautan baru."}})
+    member = db.get(Member, token.member_id)
+    if not member: return JSONResponse(status_code=400, content={"error":{"code":"INVALID_TOKEN","message":"Token tidak valid."}})
+    member.status, member.email_verified_at = "active", datetime.now(timezone.utc)
+    token.consumed_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"data":{"verified":True},"message":"Email berhasil diverifikasi. Silakan login."}
 
+@app.post("/api/auth/resend-verification")
+def resend_verification(payload: EmailInput, db: Session = Depends(get_db)):
+    generic = {"data":{"accepted":True},"message":"Jika akun perlu verifikasi, email akan dikirim."}
+    member = db.scalar(select(Member).where(Member.email_normalized == payload.email))
+    if not member or member.status != "pending_verification" or not settings.mail_ready: return generic
+    token = issue_token(db, member, "email_verification", timedelta(hours=24))
+    url = f"{settings.member_frontend_url.rstrip('/')}/verify-email.html?token={token}"
+    if send_email(member.email_normalized, "Verifikasi akun PionPerkasa VPN", f"Verifikasi (berlaku 24 jam):\\n{url}"): db.commit()
+    else: db.rollback()
+    return generic
+
+@app.post("/api/auth/forgot-password")
+def forgot_password(payload: EmailInput, db: Session = Depends(get_db)):
+    generic = {"data":{"accepted":True},"message":"Jika email terdaftar, instruksi reset akan dikirim."}
+    member = db.scalar(select(Member).where(Member.email_normalized == payload.email))
+    if not member or member.status != "active" or not settings.mail_ready: return generic
+    token = issue_token(db, member, "password_reset", timedelta(minutes=30))
+    url = f"{settings.member_frontend_url.rstrip('/')}/reset-password.html?token={token}"
+    if send_email(member.email_normalized, "Reset password PionPerkasa VPN", f"Reset password (berlaku 30 menit):\\n{url}"): db.commit()
+    else: db.rollback()
+    return generic
+
+@app.post("/api/auth/reset-password")
+def reset_password(payload: ResetPasswordInput, db: Session = Depends(get_db)):
+    token = db.scalar(select(MemberToken).where(MemberToken.token_hash == token_digest(payload.token), MemberToken.purpose == "password_reset"))
+    if not token or token.consumed_at: return JSONResponse(status_code=400, content={"error":{"code":"INVALID_OR_USED_TOKEN","message":"Token reset tidak valid atau sudah digunakan."}})
+    expiry = token.expires_at.replace(tzinfo=timezone.utc) if token.expires_at.tzinfo is None else token.expires_at
+    if expiry <= datetime.now(timezone.utc): return JSONResponse(status_code=400, content={"error":{"code":"TOKEN_EXPIRED","message":"Token reset kedaluwarsa."}})
+    member = db.get(Member, token.member_id)
+    if not member or member.status != "active": return JSONResponse(status_code=400, content={"error":{"code":"INVALID_ACCOUNT","message":"Akun tidak valid."}})
+    member.password_hash = password_hasher.hash(payload.password)
+    token.consumed_at = datetime.now(timezone.utc)
+    db.execute(update(MemberSession).where(MemberSession.member_id == member.id, MemberSession.revoked_at.is_(None)).values(revoked_at=datetime.now(timezone.utc)))
+    db.commit()
+    return {"data":{"password_reset":True},"message":"Password diubah dan seluruh sesi lama dicabut."}
 @app.post("/api/auth/login")
 def login(payload: LoginInput, request: Request, response: Response, db: Session = Depends(get_db)):
     email = payload.email.strip().lower()
