@@ -33,6 +33,10 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 - `POST /api/auth/verify-email`: email OTP/verification
 - `POST /api/auth/login`: create member authenticated session\n- `GET /api/auth/session`: return current member session status and safe display identity\n- `POST /api/auth/logout`: invalidate member session server-side\n- `POST /api/admin/auth/login`: administrator login; return MFA challenge when policy requires\n- `GET /api/admin/auth/session`: return current admin session status and safe identity\n- `POST /api/admin/auth/logout`: invalidate admin session server-side\n- `POST /api/admin/auth/verify`: validate admin MFA challenge and establish secure session
 - `POST /api/auth/recovery`: password recovery request
+- `GET /api/member/profile`: authenticated member profile (frontend accepts direct object or `data` wrapper; display fields: `display_name`/`name`, `email`, `status`, `created_at`)
+- `GET /api/member/accounts`: own VPN accounts (direct array or `data` wrapper with `items`/`accounts`; fields `username`/`account_name`/`name`, `server_name`/`server`, `status`, `expires_at`)
+- `GET /api/member/orders`: own order history/status (direct array or `data` wrapper with `items`/`orders`)
+- `GET /api/member/transactions`: own transaction history (direct array or `data` wrapper with `items`/`transactions`; fields `id`, `created_at`/`date`, `type`/`description`, `amount_label`/`amount`, `status`)
 - `GET /api/member/profile`: authenticated member profile
 - `GET /api/member/accounts`: own VPN accounts and lifecycle status
 - `GET /api/member/accounts/{id}/config`: authorized configuration/QR response
@@ -50,6 +54,7 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 - `GET /api/admin/audit`: permission-restricted audit log
 
 ## Contract conventions to decide with backend
+- Frontend currently accepts direct JSON payloads or an object wrapper with `data`; list resources accept arrays or `items`/resource-named arrays. Backend should standardize one canonical response envelope.
 - JSON request/response format and error envelope
 - Pagination, filtering, sorting, and date/time format (UTC ISO 8601)
 - Stable resource IDs and idempotency keys for order/payment/provisioning actions
