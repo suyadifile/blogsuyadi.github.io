@@ -176,7 +176,8 @@ def register(payload: RegisterInput, db: Session = Depends(get_db)):
         db.flush()
         token = issue_token(db, member, "email_verification", timedelta(hours=24))
         url = f"{settings.member_frontend_url.rstrip('/')}/verify-email.html?token={token}"
-        if not send_email(db, member.email_normalized, "Verifikasi akun PionPerkasa VPN", f"Halo {member.display_name}, verifikasi akun (berlaku 24 jam):\\n{url}"):
+        if not send_email(db, member.email_normalized, "Verifikasi akun PionPerkasa VPN", f"Halo {member.display_name}, verifikasi akun (berlaku 24 jam):
+{url}"):
             db.rollback()
             return JSONResponse(status_code=503, content={"error":{"code":"EMAIL_SEND_FAILED","message":"Email gagal dikirim. Pendaftaran tidak disimpan."}})
         db.commit()
@@ -205,7 +206,8 @@ def resend_verification(payload: EmailInput, db: Session = Depends(get_db)):
     if not member or member.status != "pending_verification" or not smtp_is_ready(db): return generic
     token = issue_token(db, member, "email_verification", timedelta(hours=24))
     url = f"{settings.member_frontend_url.rstrip('/')}/verify-email.html?token={token}"
-    if send_email(db, member.email_normalized, "Verifikasi akun PionPerkasa VPN", f"Verifikasi (berlaku 24 jam):\\n{url}"): db.commit()
+    if send_email(db, member.email_normalized, "Verifikasi akun PionPerkasa VPN", f"Verifikasi (berlaku 24 jam):
+{url}"): db.commit()
     else: db.rollback()
     return generic
 
@@ -216,7 +218,8 @@ def forgot_password(payload: EmailInput, db: Session = Depends(get_db)):
     if not member or member.status != "active" or not smtp_is_ready(db): return generic
     token = issue_token(db, member, "password_reset", timedelta(minutes=30))
     url = f"{settings.member_frontend_url.rstrip('/')}/reset-password.html?token={token}"
-    if send_email(db, member.email_normalized, "Reset password PionPerkasa VPN", f"Reset password (berlaku 30 menit):\\n{url}"): db.commit()
+    if send_email(db, member.email_normalized, "Reset password PionPerkasa VPN", f"Reset password (berlaku 30 menit):
+{url}"): db.commit()
     else: db.rollback()
     return generic
 
