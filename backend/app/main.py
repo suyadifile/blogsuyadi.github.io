@@ -286,14 +286,14 @@ def member_profile(member: Member | None = Depends(session_member)):
     return {"data": {"id": member.id, "email": member.email_normalized, "display_name": member.display_name, "status": member.status, "created_at": member.created_at.isoformat() if member.created_at else None}}
 
 
+from app.admin_auth import router as admin_auth_router
+from app.catalog_orders import router as catalog_orders_router
+app.include_router(admin_auth_router)
+app.include_router(catalog_orders_router)
+
 @app.get("/api/{path:path}")
 def protected_routes_not_ready(path: str):
     return JSONResponse(status_code=501, content={"error": {"code": "API_NOT_IMPLEMENTED", "message": "Endpoint ini belum tersedia."}})
-
-
-
-
-
 from app.admin_auth import router as admin_auth_router
 from app.catalog_orders import router as catalog_orders_router
 app.include_router(admin_auth_router)
