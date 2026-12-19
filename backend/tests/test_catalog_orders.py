@@ -2,7 +2,7 @@
 import os
 os.environ.setdefault("DATABASE_URL","sqlite:///./pytest-catalog-fallback.db")
 
-from datetime import datetime,timezone
+from datetime import datetime,timezone,timedelta
 from sqlalchemy import create_engine,select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from argon2 import PasswordHasher
 
 from app.database import get_db
-from app.models import Base,AdminUser,AdminSession,AdminAuditEvent,CatalogProduct,Member,MemberOrder
+from app.models import Base,AdminUser,AdminSession,AdminAuditEvent,CatalogProduct,Member,MemberOrder,MemberSession
 from app.main import app
 from app import admin_auth
 
@@ -81,7 +81,7 @@ def test_member_order_requires_login_and_snapshots_price():
     with TestingSessionLocal() as db:
         db.add(AdminAuditEvent(id="test-event",admin_id=None,action="test",target_type="",target_id="",outcome="success",detail="",created_at=datetime.now(timezone.utc))) if False else None
         from app.models import MemberSession
-        db.add(MemberSession(id=str(uuid.uuid4()),member_id="member-1",token_hash=hashlib.sha256(raw.encode()).hexdigest(),expires_at=datetime.now(timezone.utc).replace(microsecond=0)+__import__("datetime").timedelta(hours=2)))
+        db.add(MemberSession(id=str(uuid.uuid4()),member_id="member-1",token_hash=hashlib.sha256(raw.encode()).hexdigest(),expires_at=datetime.now(timezone.utc)+timedelta(hours=2)))
         db.commit()
     client.cookies.set("pp_member_session",raw)
     order=client.post("/api/member/orders",json={"product_id":p["id"]})
