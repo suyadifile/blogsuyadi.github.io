@@ -298,3 +298,6 @@ def protected_routes_not_ready(path: str):
 
 from app.catalog_orders import router as catalog_orders_router
 app.include_router(catalog_orders_router)
+
+from app.catalog_orders import router as catalog_orders_router
+app.include_router(catalog_orders_router)
