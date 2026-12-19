@@ -89,3 +89,11 @@ Git commits confirm files were written to the repository. They do not alone prov
 - If backend response lacks an identifier or explicit status, show a neutral “response received, status not provided” message. Avoid interpreting a 2xx response as final completion.
 - Error responses should use the documented structured error envelope and expose safe user-facing messages only; never render raw stack traces or provider secrets.
 - These are API contract recommendations, not evidence that backend order, billing, or payment processing exists.
+
+
+## Member session UI and private-data gate (frontend scaffold)
+- Member panel now hides dashboard, VPN account, wallet, and profile data areas until `GET /api/auth/session` confirms `authenticated: true` from the backend.
+- Session response may be direct JSON or `{ data: ... }`; safe identity fields may include `display_name` or `email`. Any other response shape is treated as unauthenticated.
+- Session status errors and preview mode remain fail-closed for private UI. The frontend does not store bearer tokens or session IDs; API adapter uses credentialed requests for backend-managed cookies.
+- Logout is considered complete only after `POST /api/auth/logout` succeeds. A failed request keeps the UI in its current session state and displays an error.
+- This is only a UI gate. It is not security enforcement: backend must validate session and ownership on every member API request and return 401/403 without exposing private data. A static GitHub Pages site cannot secure data already sent to a browser.
