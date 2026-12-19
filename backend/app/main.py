@@ -18,7 +18,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.database import get_db
+from app.database import get_db, SessionLocal
 from app.models import Member, MemberSession, MemberToken
 
 SESSION_COOKIE = "pp_member_session"
@@ -109,20 +109,27 @@ class TokenInput(BaseModel):
     token: str = Field(min_length=20, max_length=200)
 
 class ResetPasswordInput(TokenInput):
-    password: str = Field(min_length=12, max_length=128)
-
-def send_email(recipient: str, subject: str, body: str) -> bool:
-    if not settings.mail_ready: return False
-    msg = EmailMessage()
-    msg["Subject"], msg["From"], msg["To"] = subject, f"{settings.smtp_from_name} <{settings.smtp_from_email}>", recipient
-    msg.set_content(body)
+    password: str = Field(min_length=12, maxdef send_email(db: Session, recipient: str, subject: str, body: str) -> bool:
+    """Send via admin-managed encrypted SMTP settings; secrets stay on backend."""
     try:
-        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as smtp:
-            if settings.smtp_starttls: smtp.starttls()
-            if settings.smtp_username: smtp.login(settings.smtp_username, settings.smtp_password)
-            smtp.send_message(msg)
+        from app.admin_auth import smtp_config, deliver
+        config = smtp_config(db)
+        if not config["host"] or not config["from_email"]:
+            return False
+        deliver(config, recipient, subject, body)
         return True
-    except (OSError, smtplib.SMTPException): return False
+    except (OSError, smtplib.SMTPException, ValueError, RuntimeError):
+        return False
+
+def smtp_is_ready(db: Session) -> bool:
+    try:
+        from app.admin_auth import smtp_config
+        config = smtp_config(db)
+        return bool(config["host"] and config["from_email"])
+    except RuntimeError:
+        return False
+
+return False
 
 def issue_token(db: Session, member: Member, purpose: str, lifetime: timedelta) -> str:
     raw = secrets.token_urlsafe(32)
@@ -161,7 +168,7 @@ def public_catalog():
 
 @app.post("/api/auth/register", status_code=201)
 def register(payload: RegisterInput, db: Session = Depends(get_db)):
-    if not settings.mail_ready:
+    if not smtp_is_ready(db):
         return JSONResponse(status_code=503, content={"error":{"code":"EMAIL_DELIVERY_UNAVAILABLE","message":"SMTP verifikasi belum dikonfigurasi; pendaftaran belum tersedia."}})
     if db.scalar(select(Member).where(Member.email_normalized == payload.email)):
         return JSONResponse(status_code=409, content={"error":{"code":"EMAIL_EXISTS","message":"Email sudah terdaftar."}})
@@ -171,7 +178,7 @@ def register(payload: RegisterInput, db: Session = Depends(get_db)):
         db.flush()
         token = issue_token(db, member, "email_verification", timedelta(hours=24))
         url = f"{settings.member_frontend_url.rstrip('/')}/verify-email.html?token={token}"
-        if not send_email(member.email_normalized, "Verifikasi akun PionPerkasa VPN", f"Halo {member.display_name}, verifikasi akun (berlaku 24 jam):\\n{url}"):
+        if not send_email(db, member.email_normalized, "Verifikasi akun PionPerkasa VPN", f"Halo {member.display_name}, verifikasi akun (berlaku 24 jam):\\n{url}"):
             db.rollback()
             return JSONResponse(status_code=503, content={"error":{"code":"EMAIL_SEND_FAILED","message":"Email gagal dikirim. Pendaftaran tidak disimpan."}})
         db.commit()
@@ -197,7 +204,7 @@ def verify_email(payload: TokenInput, db: Session = Depends(get_db)):
 def resend_verification(payload: EmailInput, db: Session = Depends(get_db)):
     generic = {"data":{"accepted":True},"message":"Jika akun perlu verifikasi, email akan dikirim."}
     member = db.scalar(select(Member).where(Member.email_normalized == payload.email))
-    if not member or member.status != "pending_verification" or not settings.mail_ready: return generic
+    if not member or member.status != "pending_verification" or not smtp_is_ready(db): return generic
     token = issue_token(db, member, "email_verification", timedelta(hours=24))
     url = f"{settings.member_frontend_url.rstrip('/')}/verify-email.html?token={token}"
     if send_email(member.email_normalized, "Verifikasi akun PionPerkasa VPN", f"Verifikasi (berlaku 24 jam):\\n{url}"): db.commit()
