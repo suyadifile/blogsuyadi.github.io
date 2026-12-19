@@ -17,6 +17,17 @@ from app.admin_auth import require_admin, require_admin_origin
 
 router=APIRouter(tags=["catalog-orders"])
 
+def session_member(request:Request,db:Session):
+    from app.models import MemberSession
+    import hashlib
+    raw=request.cookies.get("pp_member_session")
+    if not raw:return None
+    row=db.scalar(select(MemberSession).where(MemberSession.token_hash==hashlib.sha256(raw.encode()).hexdigest()))
+    if not row or row.revoked_at:return None
+    expiry=row.expires_at.replace(tzinfo=timezone.utc) if row.expires_at.tzinfo is None else row.expires_at
+    if expiry<=datetime.now(timezone.utc):return None
+    return db.get(Member,row.member_id)
+
 def audit(db:Session,admin:AdminUser,action:str,target_type:str="",target_id:str="",detail:str=""):
     db.add(AdminAuditEvent(id=str(uuid.uuid4()),admin_id=admin.id,action=action,target_type=target_type,target_id=target_id,outcome="success",detail=detail[:500],created_at=datetime.now(timezone.utc)))
 
