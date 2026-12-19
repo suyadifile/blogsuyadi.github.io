@@ -73,6 +73,7 @@ def test_duplicate_registration_returns_409():
 
 
 def test_register_rejects_short_password_and_bad_email():
+    assert client.post("/api/auth/register", json={"email":"valid@example.com","display_name":"Tester","password":"LongSecurePassword_123"}).status_code == 201
     assert client.post("/api/auth/register", json={"email":"x@example.com","display_name":"Tester","password":"short"}).status_code == 422
     assert client.post("/api/auth/register", json={"email":"not-an-email","display_name":"Tester","password":"LongSecurePassword_123"}).status_code == 422
 
