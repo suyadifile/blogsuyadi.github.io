@@ -14,7 +14,7 @@ settings.api_allowed_origins = "http://testserver"
 settings.session_cookie_secure = False
 settings.smtp_host = "smtp.test"
 settings.smtp_from_email = "noreply@example.test"
-engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+engine = create_engine("sqlite:///./pytest-shared.db", connect_args={"check_same_thread": False})
 TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 
