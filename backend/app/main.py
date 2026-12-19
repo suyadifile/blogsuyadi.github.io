@@ -45,6 +45,14 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def enforce_browser_origin(request: Request, call_next):
+    origin = request.headers.get("origin")
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and origin and origin not in settings.origins:
+        return JSONResponse(status_code=403, content={"error": {"code": "ORIGIN_NOT_ALLOWED", "message": "Origin tidak diizinkan."}})
+    return await call_next(request)
+
+
 class RegisterInput(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     display_name: str = Field(min_length=2, max_length=120)
