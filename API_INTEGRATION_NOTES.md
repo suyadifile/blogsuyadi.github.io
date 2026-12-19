@@ -27,7 +27,7 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 9. Only show a member their own accounts and configuration. Avoid logging credentials/config URIs in browser console or analytics.
 10. Serve QR/config details only after authenticated API authorization; support revoke/rotate if backend policy allows.
 
-## Suggested API resource contract (draft, not implemented)
+## API adapter foundation (implemented, backend still absent)\n- `assets/config.js` exposes a public `API_BASE_URL` placeholder and request timeout. Keep it empty until the real HTTPS API origin is finalized. It must contain no secrets.\n- `assets/api.js` provides `window.PionPerkasaApi` (`get`, `post`, `put`, `delete`, generic `request`) with JSON handling, timeout, structured errors, `credentials: include`, no-store cache, and redirect rejection.\n- The adapter is transport plumbing only: it does not implement login, OTP, CSRF strategy, permissions, payment verification, or VPN provisioning. No page is wired to it yet, so existing preview behavior remains unchanged.\n- Before enabling it, backend must define cookie/session and CSRF protections, CORS for `https://pionperkasa.my.id`, and a finalized API origin. Test on staging first.\n\n## Suggested API resource contract (draft, not implemented)
 - `GET /api/public/catalog`: active packages and public service terms
 - `POST /api/auth/register`: registration request
 - `POST /api/auth/verify-email`: email OTP/verification
