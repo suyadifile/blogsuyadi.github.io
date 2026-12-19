@@ -7,7 +7,7 @@ from sqlalchemy.pool import StaticPool
 from fastapi.testclient import TestClient
 from argon2 import PasswordHasher
 from app.database import get_db
-from app.models import Base,AdminUser,AdminSession,AdminAuditEvent,CatalogProduct,Member,MemberOrder,MemberSession
+from app.models import Base,AdminUser,AdminSession,AdminAuditEvent,CatalogProduct,Member,MemberOrder,MemberSession,MemberToken
 from app.main import app
 from app import admin_auth
 
