@@ -5,7 +5,7 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 ## Frontend routes
 - `/` or `index.html`: public landing page and service catalog placeholder
 - `member.html`: member dashboard, account list, trial/order request, billing/deposit, login/register/recovery
-- `admin.html`: admin dashboard, members, VPN account lifecycle, servers/nodes, jobs, transactions, catalog, website/system settings, audit\n- `admin-login.html`: static admin login + conditional MFA challenge UI preview
+- `admin.html`: admin dashboard, members, VPN account lifecycle, servers/nodes, jobs, transactions, catalog, website/system settings, audit\n- `admin-login.html`: static admin login + conditional MFA challenge UI preview\n- `assets/session-ui.js`: API-backed session status and logout UI on member/admin panel pages
 
 ## Current behavior
 - Static responsive HTML/CSS/JS.
@@ -31,7 +31,7 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 - `GET /api/public/catalog`: active packages and public service terms
 - `POST /api/auth/register`: registration request
 - `POST /api/auth/verify-email`: email OTP/verification
-- `POST /api/auth/login`: create member authenticated session\n- `POST /api/admin/auth/login`: administrator login; return MFA challenge when policy requires\n- `POST /api/admin/auth/verify`: validate admin MFA challenge and establish secure session
+- `POST /api/auth/login`: create member authenticated session\n- `GET /api/auth/session`: return current member session status and safe display identity\n- `POST /api/auth/logout`: invalidate member session server-side\n- `POST /api/admin/auth/login`: administrator login; return MFA challenge when policy requires\n- `GET /api/admin/auth/session`: return current admin session status and safe identity\n- `POST /api/admin/auth/logout`: invalidate admin session server-side\n- `POST /api/admin/auth/verify`: validate admin MFA challenge and establish secure session
 - `POST /api/auth/recovery`: password recovery request
 - `GET /api/member/profile`: authenticated member profile
 - `GET /api/member/accounts`: own VPN accounts and lifecycle status
