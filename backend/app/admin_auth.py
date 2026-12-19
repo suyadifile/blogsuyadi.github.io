@@ -61,6 +61,12 @@ def read_secret(db: Session, key: str, default: str = "") -> str:
     try: return cipher().decrypt(row.value_encrypted.encode()).decode()
     except InvalidToken as exc: raise RuntimeError("Data SMTP terenkripsi tidak dapat dibuka; periksa key VPS.") from exc
 
+def require_admin_origin(request: Request):
+    origin=request.headers.get("origin")
+    if not origin or origin not in cfg.origins:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=403,detail={"code":"ADMIN_ORIGIN_REQUIRED","message":"Origin browser admin harus valid untuk aksi ini."})
+
 def admin_from_request(request: Request, db: Session) -> AdminUser | None:
     raw = request.cookies.get(COOKIE)
     if not raw: return None
