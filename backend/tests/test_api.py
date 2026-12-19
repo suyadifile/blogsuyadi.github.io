@@ -147,5 +147,11 @@ def test_profile_is_available_after_verified_login():
     assert response.json()["data"]["email"] == "profile@example.com"
 
 
+def test_untrusted_browser_origin_is_rejected_for_mutations():
+    response = client.post("/api/auth/register", headers={"Origin":"https://evil.example"}, json={"email":"origin@example.com","display_name":"Origin","password":"LongSecurePassword_123"})
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "ORIGIN_NOT_ALLOWED"
+
+
 def test_unknown_api_fails_closed():
     assert client.get("/api/member/wallet").status_code == 501
