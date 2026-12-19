@@ -124,5 +124,26 @@ def test_wrong_password_does_not_authenticate():
     assert client.get("/api/auth/session").json()["data"]["authenticated"] is False
 
 
+def test_profile_requires_authentication():
+    clear_db()
+    client.cookies.clear()
+    assert client.get("/api/member/profile").status_code == 401
+
+
+def test_profile_is_available_after_verified_login():
+    clear_db()
+    client.cookies.clear()
+    client.post("/api/auth/register", json={"email":"profile@example.com","display_name":"Profile User","password":"LongSecurePassword_123"})
+    with TestingSessionLocal() as db:
+        member = db.scalar(select(Member).where(Member.email_normalized == "profile@example.com"))
+        member.status = "active"
+        member.email_verified_at = datetime.now(timezone.utc)
+        db.commit()
+    assert client.post("/api/auth/login", json={"email":"profile@example.com","password":"LongSecurePassword_123"}).status_code == 200
+    response = client.get("/api/member/profile")
+    assert response.status_code == 200
+    assert response.json()["data"]["email"] == "profile@example.com"
+
+
 def test_unknown_api_fails_closed():
     assert client.get("/api/member/wallet").status_code == 501
