@@ -1,96 +1,22 @@
-/* Member frontend flow: safe demo by default, API calls only after explicit API origin configuration. */
+/* Member dashboard API flow. Static preview by default; never fabricates live data or success. */
 (function () {
-  "use strict";
-  const api = window.PionPerkasaApi;
-  const ui = window.PionPerkasaApiUI;
-  if (!api || !ui) return;
-
-  const routes = {
-    catalog: "/api/public/catalog",
-    login: "/api/auth/login",
-    register: "/api/auth/register",
-    recovery: "/api/auth/recovery",
-    order: "/api/member/orders",
-    deposit: "/api/member/deposits"
-  };
-
-  function status(target, kind, message) { ui.showState(target, kind, message); }
-  function formData(form) {
-    const data = {};
-    new FormData(form).forEach((value, key) => { data[key] = value; });
-    return data;
-  }
-  function renderCatalog(payload) {
-    const select = document.getElementById("package-select");
-    const cards = document.getElementById("catalog-cards");
-    if (!select || !cards) return;
-    const items = Array.isArray(payload) ? payload : payload && Array.isArray(payload.items) ? payload.items : [];
-    select.innerHTML = '<option value="">Pilih paket</option>';
-    cards.replaceChildren();
-    if (!items.length) {
-      cards.innerHTML = '<div class="empty-state">Katalog API berhasil dibaca, tetapi belum ada paket aktif.</div>';
-      return;
-    }
-    items.forEach(item => {
-      if (!item || !item.id || !item.name) return;
-      const option = document.createElement("option");
-      option.value = String(item.id);
-      option.textContent = String(item.name) + (item.price !== undefined ? " — " + String(item.price) : "");
-      select.appendChild(option);
-      const card = document.createElement("article");
-      card.className = "card";
-      const title = document.createElement("h3"); title.textContent = String(item.name);
-      const description = document.createElement("p"); description.textContent = item.description ? String(item.description) : "Detail paket dari katalog backend.";
-      const price = document.createElement("div"); price.className = "price"; price.textContent = item.price_label ? String(item.price_label) : item.price !== undefined ? String(item.price) : "Harga belum tersedia";
-      card.append(title, description, price);
-      cards.appendChild(card);
-    });
-  }
-
-  if (api.isConfigured()) {
-    status("#catalog-state", "loading", "Memuat katalog dari API…");
-    api.get(routes.catalog).then(payload => {
-      renderCatalog(payload);
-      status("#catalog-state", "success", "Katalog berhasil dimuat dari API.");
-    }).catch(error => {
-      status("#catalog-state", "error", ui.formatError(error));
-    });
-  }
-
-  document.querySelectorAll("form[data-api-action]").forEach(form => {
-    form.addEventListener("submit", async event => {
-      event.preventDefault();
-      if (!api.isConfigured()) {
-        window.panelDemoNotice("Mode preview: API belum dikonfigurasi. Tidak ada data yang dikirim.");
-        return;
-      }
-      const action = form.dataset.apiAction;
-      const path = routes[action];
-      if (!path) {
-        window.panelDemoNotice("Aksi ini belum memiliki endpoint API yang ditetapkan.");
-        return;
-      }
-      const button = form.querySelector('button[type="submit"],button:not([type])');
-      let output = form.querySelector("[data-form-state]");
-      if (!output) {
-        output = document.createElement("p");
-        output.dataset.formState = "";
-        output.setAttribute("aria-live", "polite");
-        form.appendChild(output);
-      }
-      ui.setBusy(button, true, "Mengirim…");
-      status(output, "loading", "Mengirim permintaan ke backend…");
-      try {
-        const result = await api.post(path, formData(form));
-        status(output, "success", result && result.message ? String(result.message) : "Permintaan diterima API. Periksa status berikutnya di panel.");
-        if (action === "login" || action === "register") {
-          status(output, "success", result && result.message ? String(result.message) : "Respons diterima. Status autentikasi harus dikonfirmasi oleh backend.");
-        }
-      } catch (error) {
-        status(output, "error", ui.formatError(error));
-      } finally {
-        ui.setBusy(button, false);
-      }
-    });
-  });
+"use strict";
+const api=window.PionPerkasaApi,ui=window.PionPerkasaApiUI;if(!api||!ui)return;
+const routes={catalog:"/api/public/catalog",profile:"/api/member/profile",accounts:"/api/member/accounts",orders:"/api/member/orders",transactions:"/api/member/transactions",login:"/api/auth/login",register:"/api/auth/register",recovery:"/api/auth/recovery",order:"/api/member/orders",deposit:"/api/member/deposits"};
+const $=id=>document.getElementById(id),state=(target,kind,message)=>ui.showState(target,kind,message);
+const dataOf=p=>p&&typeof p==="object"&&p.data&&typeof p.data==="object"?p.data:p;
+const listOf=(p,keys)=>{const d=dataOf(p);if(Array.isArray(d))return d;for(const k of keys)if(d&&Array.isArray(d[k]))return d[k];return[];};
+const txt=v=>v===null||v===undefined||v===""?"—":String(v);
+function cell(v){const td=document.createElement("td");td.textContent=txt(v);return td;}
+function emptyRow(tb,n,msg){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=n;td.textContent=msg;tr.appendChild(td);tb.replaceChildren(tr);}
+function renderCatalog(p){const s=$("package-select"),c=$("catalog-cards");if(!s||!c)return;const items=listOf(p,["items","packages","catalog"]);s.replaceChildren(new Option("Pilih paket",""));c.replaceChildren();let count=0;items.forEach(i=>{if(!i||i.id===undefined||!i.name)return;count++;s.appendChild(new Option(String(i.name)+(i.price_label?" — "+i.price_label:i.price!==undefined?" — "+i.price:""),String(i.id)));const card=document.createElement("article");card.className="card";const h=document.createElement("h3");h.textContent=String(i.name);const d=document.createElement("p");d.textContent=txt(i.description);const price=document.createElement("div");price.className="price";price.textContent=txt(i.price_label??i.price);card.append(h,d,price);c.appendChild(card);});if(!count){const e=document.createElement("div");e.className="empty-state";e.textContent="Katalog berhasil dibaca, tetapi tidak ada paket aktif.";c.appendChild(e);}}
+function renderProfile(p){const h=$("member-profile-data");if(!h)return;const d=dataOf(p);h.replaceChildren();[["Nama",d.display_name??d.name],["Email",d.email],["Status",d.status],["Terdaftar",d.created_at]].forEach(([k,v])=>{const p=document.createElement("p"),b=document.createElement("strong");b.textContent=k+": ";p.append(b,document.createTextNode(txt(v)));h.appendChild(p);});}
+function renderAccounts(p){const tb=$("member-accounts-body");if(!tb)return;const items=listOf(p,["items","accounts"]);if(!items.length){emptyRow(tb,5,"Tidak ada akun VPN atau data belum tersedia.");return;}tb.replaceChildren();items.forEach(a=>{const tr=document.createElement("tr");tr.append(cell(a.username??a.account_name??a.name),cell(a.server_name??a.server),cell(a.status),cell(a.expires_at),cell(a.action_label??"Detail tersedia sesuai izin backend"));tb.appendChild(tr);});}
+function renderTransactions(p){const h=$("member-transactions");if(!h)return;const items=listOf(p,["items","transactions"]);if(!items.length){h.textContent="Tidak ada transaksi atau data belum tersedia.";return;}const wrap=document.createElement("div");wrap.className="table-wrap";const t=document.createElement("table"),head=document.createElement("thead"),r=document.createElement("tr");["ID","Tanggal","Jenis","Nominal","Status"].forEach(v=>{const th=document.createElement("th");th.textContent=v;r.appendChild(th);});head.appendChild(r);t.appendChild(head);const tb=document.createElement("tbody");items.forEach(x=>{const r=document.createElement("tr");r.append(cell(x.id),cell(x.created_at??x.date),cell(x.type??x.description),cell(x.amount_label??x.amount),cell(x.status));tb.appendChild(r);});t.appendChild(tb);wrap.appendChild(t);h.replaceChildren(wrap);}
+async function load(path,target,render,label){state(target,"loading","Memuat "+label+" dari backend…");try{render(await api.get(path));state(target,"success",label+" berhasil dimuat.");}catch(e){state(target,"error",ui.formatError(e));}}
+if(api.isConfigured()){load(routes.catalog,"#catalog-state",renderCatalog,"katalog");load(routes.profile,"#profile-state",renderProfile,"profil");load(routes.accounts,"#accounts-state",renderAccounts,"daftar akun VPN");load(routes.transactions,"#transactions-state",renderTransactions,"riwayat transaksi");}else["#catalog-state","#profile-state","#accounts-state","#transactions-state"].forEach(s=>state(s,"idle","API belum dikonfigurasi — mode preview, tidak ada request."));
+function formData(f){const d={};new FormData(f).forEach((v,k)=>d[k]=v);return d;}
+function renderOrders(p){const h=$("member-orders");if(!h)return;const items=listOf(p,["items","orders"]);if(!items.length){h.textContent="Belum ada order.";return;}const ul=document.createElement("ul");items.forEach(o=>{const li=document.createElement("li");li.textContent=[txt(o.id),txt(o.type),txt(o.status),txt(o.created_at)].join(" • ");ul.appendChild(li);});h.replaceChildren(ul);}
+if(api.isConfigured())load(routes.orders,"#orders-state",renderOrders,"riwayat order");else state("#orders-state","idle","Riwayat order menunggu API.");
+document.querySelectorAll("form[data-api-action]").forEach(f=>f.addEventListener("submit",async ev=>{ev.preventDefault();if(!api.isConfigured()){window.panelDemoNotice("Mode preview: API belum dikonfigurasi. Tidak ada data yang dikirim.");return;}const action=f.dataset.apiAction,path=routes[action];if(!path){window.panelDemoNotice("Aksi ini belum memiliki endpoint API.");return;}let out=f.querySelector("[data-form-state]");if(!out){out=document.createElement("p");out.dataset.formState="";out.setAttribute("aria-live","polite");f.appendChild(out);}const btn=f.querySelector('button[type="submit"],button:not([type])');ui.setBusy(btn,true,"Mengirim…");state(out,"loading","Mengirim permintaan…");try{const result=await api.post(path,formData(f)),d=dataOf(result);state(out,"success",txt(d.message??result.message??"Respons diterima backend. Status final perlu diperiksa pada data terkait."));if(action==="order")await load(routes.orders,"#orders-state",renderOrders,"riwayat order");if(action==="deposit")await load(routes.transactions,"#transactions-state",renderTransactions,"riwayat transaksi");}catch(e){state(out,"error",ui.formatError(e));}finally{ui.setBusy(btn,false);}}));
 })();
