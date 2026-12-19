@@ -6,7 +6,7 @@ const form=document.getElementById("smtp-settings-form"),test=document.getElemen
 if(!api||!ui||!form||!test||!state)return;
 const $=id=>document.getElementById(id);
 function status(kind,msg){ui.showState(state,kind,msg);}
-function sessionConfirmed(){return window.PionPerkasaAdminSession&&window.PionPerkasaSessionUI.isAuthenticated();}
+function sessionConfirmed(){return window.PionPerkasaAdminSession&&window.PionPerkasaAdminSession.isAuthenticated();}
 async function load(){
 if(!api.isConfigured()){status("idle","API belum dikonfigurasi. Settings tidak dimuat.");return;}
 if(!sessionConfirmed()){status("idle","SMTP Settings terkunci sampai backend mengonfirmasi sesi admin.");return;}
