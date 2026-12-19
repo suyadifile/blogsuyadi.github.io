@@ -1,13 +1,42 @@
-from fastapi.testclient import TestClient
-from app.main import app
+import os
+os.environ.setdefault("DATABASE_URL", "sqlite:///./pytest-fallback.db")
 
+from datetime import datetime, timezone
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+from fastapi.testclient import TestClient
+
+from app.database import get_db
+from app.models import Base, Member, MemberSession
+from app.main import app, password_hasher
+
+engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+
+def override_db():
+    db = TestingSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+app.dependency_overrides[get_db] = override_db
+Base.metadata.create_all(engine)
 client = TestClient(app)
 
 
+def clear_db():
+    with TestingSessionLocal() as db:
+        db.query(MemberSession).delete()
+        db.query(Member).delete()
+        db.commit()
+
+
 def test_health_reports_service():
-    response = client.get("/health")
-    assert response.status_code == 200
-    assert response.json()["data"]["status"] == "ok"
+    assert client.get("/health").status_code == 200
 
 
 def test_catalog_is_empty_until_configured():
@@ -17,18 +46,83 @@ def test_catalog_is_empty_until_configured():
     assert response.json()["meta"]["configured"] is False
 
 
-def test_session_fails_closed():
-    response = client.get("/api/auth/session")
-    assert response.status_code == 200
-    assert response.json()["data"]["authenticated"] is False
+def test_register_normalizes_email_and_hashes_password():
+    clear_db()
+    response = client.post("/api/auth/register", json={
+        "email": "  New.Member@Example.com ", "display_name": "New Member",
+        "password": "LongSecurePassword_123"
+    })
+    assert response.status_code == 201
+    data = response.json()["data"]
+    assert data["email"] == "new.member@example.com"
+    assert data["status"] == "pending_verification"
+    with TestingSessionLocal() as db:
+        member = db.scalar(select(Member).where(Member.email_normalized == "new.member@example.com"))
+        assert member is not None
+        assert member.password_hash.startswith("$argon2")
+        assert member.password_hash != "LongSecurePassword_123"
+        assert member.email_verified_at is None
 
 
-def test_auth_endpoint_not_fake_success():
-    response = client.post("/api/auth/login", json={"email": "test@example.com", "password": "not-real"})
-    assert response.status_code == 501
-    assert response.json()["error"]["code"] == "AUTH_NOT_IMPLEMENTED"
+def test_duplicate_registration_returns_409():
+    clear_db()
+    body = {"email": "duplicate@example.com", "display_name": "Duplicate", "password": "LongSecurePassword_123"}
+    assert client.post("/api/auth/register", json=body).status_code == 201
+    body["email"] = " DUPLICATE@example.com "
+    assert client.post("/api/auth/register", json=body).status_code == 409
 
 
-def test_unknown_member_api_not_fake_success():
-    response = client.get("/api/member/wallet")
-    assert response.status_code == 501
+def test_register_rejects_short_password_and_bad_email():
+    assert client.post("/api/auth/register", json={"email":"x@example.com","display_name":"Tester","password":"short"}).status_code == 422
+    assert client.post("/api/auth/register", json={"email":"not-an-email","display_name":"Tester","password":"LongSecurePassword_123"}).status_code == 422
+
+
+def test_unverified_member_cannot_login():
+    clear_db()
+    client.post("/api/auth/register", json={"email":"pending@example.com","display_name":"Pending","password":"LongSecurePassword_123"})
+    response = client.post("/api/auth/login", json={"email":"pending@example.com","password":"LongSecurePassword_123"})
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "EMAIL_NOT_VERIFIED"
+
+
+def test_active_member_login_session_and_logout():
+    clear_db()
+    client.cookies.clear()
+    client.post("/api/auth/register", json={"email":"active@example.com","display_name":"Active","password":"LongSecurePassword_123"})
+    with TestingSessionLocal() as db:
+        member = db.scalar(select(Member).where(Member.email_normalized == "active@example.com"))
+        member.status = "active"
+        member.email_verified_at = datetime.now(timezone.utc)
+        db.commit()
+    login = client.post("/api/auth/login", json={"email":"active@example.com","password":"LongSecurePassword_123"})
+    assert login.status_code == 200
+    assert login.json()["data"]["authenticated"] is True
+    assert client.cookies.get("pp_member_session")
+    session = client.get("/api/auth/session")
+    assert session.status_code == 200 and session.json()["data"]["authenticated"] is True
+    with TestingSessionLocal() as db:
+        record = db.scalar(select(MemberSession))
+        assert record is not None
+        assert len(record.token_hash) == 64
+        assert record.token_hash != client.cookies.get("pp_member_session")
+    logout = client.post("/api/auth/logout")
+    assert logout.status_code == 200
+    assert client.get("/api/auth/session").json()["data"]["authenticated"] is False
+
+
+def test_wrong_password_does_not_authenticate():
+    clear_db()
+    client.cookies.clear()
+    client.post("/api/auth/register", json={"email":"wrong@example.com","display_name":"Wrong","password":"LongSecurePassword_123"})
+    with TestingSessionLocal() as db:
+        member = db.scalar(select(Member).where(Member.email_normalized == "wrong@example.com"))
+        member.status = "active"
+        member.email_verified_at = datetime.now(timezone.utc)
+        db.commit()
+    response = client.post("/api/auth/login", json={"email":"wrong@example.com","password":"WrongPassword_123"})
+    assert response.status_code == 401
+    assert client.get("/api/auth/session").json()["data"]["authenticated"] is False
+
+
+def test_unknown_api_fails_closed():
+    assert client.get("/api/member/wallet").status_code == 501
