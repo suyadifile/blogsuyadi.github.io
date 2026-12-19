@@ -293,7 +293,8 @@ def member_profile(member: Member | None = Depends(session_member)):
 def protected_routes_not_ready(path: str):
     return JSONResponse(status_code=501, content={"error": {"code": "API_NOT_IMPLEMENTED", "message": "Endpoint ini belum tersedia."}})
 
+
+
+
 from app.catalog_orders import router as catalog_orders_router
 app.include_router(catalog_orders_router)
-
-
