@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import AdminAuditEvent, AdminUser, CatalogProduct, MemberOrder, Member
+from app.models import AdminAuditEvent, AdminUser, CatalogProduct, MemberOrder, Member, MemberSession
 from app.admin_auth import require_admin, require_admin_origin
 
 
