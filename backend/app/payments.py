@@ -70,6 +70,26 @@ def pay_order_with_wallet(order_id: str, request: Request, db: Session=Depends(g
         raise
     return {"data":{"order_id":order.id,"status":"paid","paid":True,"duplicate":False,"provisioning_status":"queued","provisioning_job_id":job.id,"message":"Pembayaran wallet berhasil dan job masuk antrean. Worker/panel VPN belum terhubung; akun belum dibuat."}}
 
+
+@router.get("/api/member/orders/{order_id}/provisioning")
+def member_order_provisioning(order_id: str, request: Request, db: Session=Depends(get_db)):
+    """Return only the provisioning state for the signed-in member's own order."""
+    member=require_member(db,request)
+    order=db.get(MemberOrder,order_id)
+    if not order or order.member_id != member.id:
+        raise HTTPException(404,detail={"code":"ORDER_NOT_FOUND","message":"Order tidak ditemukan."})
+    job=db.scalar(select(ProvisioningJob).where(ProvisioningJob.order_id==order.id))
+    if not job:
+        return {"data":{"order_id":order.id,"status":"not_queued","message":"Belum ada job provisioning untuk order ini."}}
+    return {"data":{"order_id":order.id,"job_id":job.id,"status":job.status,"attempts":job.attempts,"last_error":job.last_error,"created_at":job.created_at.isoformat(),"updated_at":job.updated_at.isoformat(),"completed_at":job.completed_at.isoformat() if job.completed_at else None}}
+
+@router.get("/api/admin/provisioning/jobs")
+def admin_provisioning_jobs(request: Request, db: Session=Depends(get_db)):
+    """Protected read-only queue view; no manual success/failure controls."""
+    require_admin(db,request)
+    rows=db.scalars(select(ProvisioningJob).order_by(ProvisioningJob.created_at.desc()).limit(200)).all()
+    return {"data":[{"id":j.id,"order_id":j.order_id,"status":j.status,"attempts":j.attempts,"last_error":j.last_error,"created_at":j.created_at.isoformat(),"updated_at":j.updated_at.isoformat(),"completed_at":j.completed_at.isoformat() if j.completed_at else None} for j in rows]}
+
 @router.get("/api/member/payments")
 def list_payments(request: Request, db: Session=Depends(get_db)):
     member=require_member(db,request)
