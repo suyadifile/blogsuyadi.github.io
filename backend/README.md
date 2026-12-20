@@ -40,9 +40,9 @@ PYTHONPATH=. pytest -q
 
 ## Before staging or production
 1. Run migrations against a dedicated staging database and verify backup/restore.
-2. Implement password hashing (Argon2id), email verification, rate limits, secure session cookies, session rotation/revocation, CSRF protection, and recovery flow.
+2. Add durable distributed login throttling/temporary lockout, password-reset UI, abuse monitoring, and operational email delivery tests; auth routes currently rely on basic request validation and do not yet include durable rate limiting.
 3. Configure exact HTTPS frontend origins; don't use wildcard CORS with credentialed cookies.
-4. Implement admin auth separately with role checks, MFA/step-up, audit events, and server-side authorization for every action.
+4. Admin auth uses standard password login without MFA; complete admin account provisioning, role checks, durable rate limits, audit events, and server-side authorization for every action.
 5. Payment must be confirmed by signed provider webhook and reconciliation; browser redirects are not proof of payment.
 6. VPN account provisioning must use an isolated adapter/job queue, idempotency, safe retries, expiry handling, and audit logs. Do not expose panel/Xray credentials to frontend.
 7. Add secrets via VPS environment/secret storage only; never commit `.env`.
