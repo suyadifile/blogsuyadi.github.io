@@ -9,7 +9,7 @@ from app.database import get_db
 from app.models import Base, Member, MemberSession, MemberToken
 from app.main import app, settings, password_hasher, token_digest, smtp_is_ready
 
-engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
+engine = create_engine("sqlite:///./pytest-shared.db", connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 def override_db():
     db = SessionLocal()
@@ -46,7 +46,7 @@ def test_verify_email_consumes_token_once(monkeypatch):
     monkeypatch.setattr("app.main.smtp_is_ready", lambda db: True)
     monkeypatch.setattr(settings, "smtp_from_email", "noreply@example.com")
     sent = {}
-    monkeypatch.setattr("app.main.send_email", lambda db, recipient, subject, body: sent.setdefault("body", body) is None)
+    monkeypatch.setattr("app.main.send_email", lambda db, recipient, subject, body: (sent.update(body=body) or True))
     r = client.post("/api/auth/register", json={"email":"verify@example.com","display_name":"Verify User","password":"SecurePassword_1234"})
     assert r.status_code == 201
     raw = sent["body"].split("token=")[1]
@@ -60,6 +60,7 @@ def test_verify_email_consumes_token_once(monkeypatch):
 
 def test_password_reset_changes_hash_and_revokes_sessions(monkeypatch):
     reset(); active_member()
+    monkeypatch.setattr("app.main.smtp_is_ready", lambda db: True)
     monkeypatch.setattr(settings, "smtp_host", "smtp.test")
     monkeypatch.setattr(settings, "smtp_from_email", "noreply@example.com")
     sent = {}
