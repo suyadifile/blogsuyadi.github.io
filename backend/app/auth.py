@@ -87,17 +87,21 @@ def clear_cookie(response: Response, name: str):
 def send_mail(to: str, subject: str, body: str, db: Session | None = None):
     cfg=None
     if db is not None:
-        try:
-            rows=db.scalars(select(SystemSetting).where(SystemSetting.key.like("smtp_%"))).all()
-            vals={row.key:row.value for row in rows}
-            if vals.get("smtp_host") and vals.get("smtp_from"):
-                secret=vals.get("smtp_password","")
+        rows=db.scalars(select(SystemSetting).where(SystemSetting.key.like("smtp_%"))).all()
+        vals={row.key:row.value for row in rows}
+        # Once an admin SMTP profile exists, it is authoritative. Never silently
+        # fall back to environment credentials when its secret cannot be decrypted.
+        if vals.get("smtp_host") or vals.get("smtp_from"):
+            if not (vals.get("smtp_host") and vals.get("smtp_from")):
+                raise HTTPException(503,detail={"code":"SMTP_CONFIGURATION_INCOMPLETE","message":"Konfigurasi SMTP admin belum lengkap."})
+            secret=vals.get("smtp_password","")
+            try:
                 password=Fernet(os.getenv("SETTINGS_ENCRYPTION_KEY","").encode()).decrypt(secret.encode()).decode() if secret else ""
                 cfg={"host":vals["smtp_host"],"user":vals.get("smtp_user",""),"password":password,
                      "sender":vals["smtp_from"],"port":int(vals.get("smtp_port","587")),
                      "security":vals.get("smtp_security","starttls"),"sender_name":vals.get("smtp_sender_name","PionPerkasa VPN")}
-        except Exception:
-            cfg=None
+            except Exception:
+                raise HTTPException(503,detail={"code":"SMTP_SECRET_UNAVAILABLE","message":"Secret SMTP admin tidak dapat dibuka. Periksa encryption key; konfigurasi tidak dialihkan ke SMTP environment."})
     if cfg is None:
         host=os.getenv("SMTP_HOST"); user=os.getenv("SMTP_USER"); password=os.getenv("SMTP_PASSWORD")
         sender=os.getenv("SMTP_FROM"); port=int(os.getenv("SMTP_PORT","587")); security="starttls"; sender_name=""
