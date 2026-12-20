@@ -10,7 +10,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
+from argon2.exceptions import VerifyMismatchError, InvalidHashError
 from .database import get_db
 from .models import Member, MemberSession, MemberToken, AdminSession
 
@@ -126,6 +126,8 @@ def new_admin_session(db: Session, request: Request, response: Response):
 
 @router.post("/api/auth/register")
 def register(data: RegisterInput, db: Session=Depends(get_db)):
+    if not (os.getenv('SMTP_HOST') and os.getenv('SMTP_FROM')):
+        raise HTTPException(503,detail={'code':'EMAIL_NOT_CONFIGURED','message':'Email verifikasi belum dikonfigurasi oleh administrator.'})
     email=data.email.lower().strip()
     if db.scalar(select(Member).where(Member.email_normalized==email)):
         # Avoid account enumeration by returning the same generic accepted message.
@@ -155,7 +157,7 @@ def login(data: LoginInput, request: Request, response: Response, db: Session=De
     member=db.scalar(select(Member).where(Member.email_normalized==data.email.lower().strip()))
     try:
         valid=bool(member and hasher.verify(member.password_hash,data.password))
-    except (VerifyMismatchError, Exception): valid=False
+    except (VerifyMismatchError, InvalidHashError): valid=False
     if not valid or member.status!="active":
         raise HTTPException(401,detail={"code":"LOGIN_FAILED","message":"Email/password salah atau akun belum diverifikasi."})
     if hasher.check_needs_rehash(member.password_hash): member.password_hash=hasher.hash(data.password); db.commit()
@@ -209,7 +211,7 @@ def admin_login(data: LoginInput, request: Request, response: Response, db: Sess
     if not email or not password_hash:
         raise HTTPException(503,detail={"code":"ADMIN_NOT_CONFIGURED","message":"Admin belum dikonfigurasi melalui environment secret."})
     try: valid=data.email.lower().strip()==email and hasher.verify(password_hash,data.password)
-    except VerifyMismatchError: valid=False
+    except (VerifyMismatchError, InvalidHashError): valid=False
     if not valid: raise HTTPException(401,detail={"code":"LOGIN_FAILED","message":"Email/password admin salah."})
     clear_throttle(request,str(data.email))
     new_admin_session(db,request,response)
