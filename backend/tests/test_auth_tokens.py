@@ -62,7 +62,7 @@ def test_password_reset_changes_hash_and_revokes_sessions(monkeypatch):
     monkeypatch.setattr(settings, "smtp_host", "smtp.test")
     monkeypatch.setattr(settings, "smtp_from_email", "noreply@example.com")
     sent = {}
-    monkeypatch.setattr("app.main.send_email", lambda db, recipient, subject, body: sent.setdefault("body", body) is None)
+    monkeypatch.setattr("app.main.send_email", lambda db, recipient, subject, body: (sent.update(body=body) or True))
     with SessionLocal() as db:
         db.add(MemberSession(id="old-session",member_id="test-member",token_hash="a"*64,expires_at=datetime.now(timezone.utc)))
         db.commit()
