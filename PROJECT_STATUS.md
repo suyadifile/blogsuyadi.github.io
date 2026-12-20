@@ -12,10 +12,10 @@ Branch: `work/pionperkasa-production-readiness`
 - FastAPI backend has `GET /health`, dynamic public catalog/settings, member session/profile/order request endpoints, admin session/dashboard/member list/catalog/orders/settings/audit endpoints.
 - Member registration, email verification, Argon2id password login, server-side sessions, logout, password recovery/reset token routes, and CSRF validation are now implemented. Email sending requires SMTP secrets and fails closed if unconfigured.
 - Admin login/session/logout, dashboard/member listing, package catalog CRUD, order review status, settings persistence and audit endpoint are implemented with standard email/password and Argon2id hash supplied by environment; no MFA/OTP/WebAuthn step-up. Payment/Cloudflare secrets are encrypted server-side and never returned in API responses. Payment settlement, wallet, account lifecycle and VPN provisioning routes remain unimplemented.
-- SQLAlchemy schema and first Alembic migration create member, session, and one-time-token tables.
-- GitHub Actions backend CI runs Python compileall and pytest. The latest observed test run at commit `d120ae25` passed (12 tests); newer code changes are awaiting the next PR workflow run.
+- SQLAlchemy schema and five Alembic migrations cover member/auth sessions/tokens, admin sessions, system settings/audit, catalog/orders and persistent login throttles.
+- GitHub Actions CI runs Python compileall, all Alembic migrations against clean SQLite, frontend JavaScript syntax checks and pytest. The latest observed full test run at commit `efd238ff` passed 19 tests; later UI/deployment changes are pending a fresh run.
 - `assets/config.js` API base URL is blank; frontend remains preview mode.
-- No live backend VPS, payment gateway, VPN panel, or production customer services are connected through this repository.
+- Dockerfile and Compose staging setup added; API binds localhost behind reverse proxy, PostgreSQL is private, and staging guide explicitly avoids live VPN/Xray systems.\n- No live backend VPS, payment gateway, VPN panel, or production customer services are connected through this repository.
 
 ## Release blocker status
 
