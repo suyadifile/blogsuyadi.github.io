@@ -1,6 +1,7 @@
 """Authentication endpoints: members and admin, with server-side sessions and CSRF."""
 from __future__ import annotations
-import hashlib, hmac, secrets, smtplib, os, re
+import hashlib, hmac, secrets, smtplib, os, re, time
+from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from uuid import uuid4
@@ -21,6 +22,19 @@ CSRF_COOKIE = "pp_csrf"
 SESSION_HOURS = int(os.getenv("SESSION_HOURS", "12"))
 TOKEN_MINUTES = int(os.getenv("VERIFY_TOKEN_MINUTES", "30"))
 PASSWORD_MIN = 12
+_LOGIN_ATTEMPTS = defaultdict(deque)
+_RATE_WINDOW = 900
+_RATE_MAX = 10
+def throttle(request: Request, email: str):
+    key=(request.client.host if request.client else 'unknown')+'|'+email.lower().strip()
+    events=_LOGIN_ATTEMPTS[key]; current=time.monotonic()
+    while events and current-events[0]>_RATE_WINDOW: events.popleft()
+    if len(events)>=_RATE_MAX:
+        raise HTTPException(429,detail={'code':'LOGIN_RATE_LIMIT','message':'Terlalu banyak percobaan login. Coba lagi setelah 15 menit.'})
+    events.append(current)
+def clear_throttle(request: Request, email: str):
+    key=(request.client.host if request.client else 'unknown')+'|'+email.lower().strip()
+    _LOGIN_ATTEMPTS.pop(key,None)
 
 class RegisterInput(BaseModel):
     display_name: str = Field(min_length=2, max_length=120)
@@ -137,6 +151,7 @@ def verify_email(data: TokenInput, db: Session=Depends(get_db)):
 
 @router.post("/api/auth/login")
 def login(data: LoginInput, request: Request, response: Response, db: Session=Depends(get_db)):
+    throttle(request,str(data.email))
     member=db.scalar(select(Member).where(Member.email_normalized==data.email.lower().strip()))
     try:
         valid=bool(member and hasher.verify(member.password_hash,data.password))
@@ -144,6 +159,7 @@ def login(data: LoginInput, request: Request, response: Response, db: Session=De
     if not valid or member.status!="active":
         raise HTTPException(401,detail={"code":"LOGIN_FAILED","message":"Email/password salah atau akun belum diverifikasi."})
     if hasher.check_needs_rehash(member.password_hash): member.password_hash=hasher.hash(data.password); db.commit()
+    clear_throttle(request,str(data.email))
     new_session(db,member,request,response)
     return {"data":{"authenticated":True,"display_name":member.display_name,"email":member.email_normalized,"role":"member"}}
 
@@ -187,6 +203,7 @@ def reset_password(data: ResetInput, db: Session=Depends(get_db)):
 
 @router.post("/api/admin/auth/login")
 def admin_login(data: LoginInput, request: Request, response: Response, db: Session=Depends(get_db)):
+    throttle(request,str(data.email))
     email=os.getenv("ADMIN_EMAIL","").lower().strip()
     password_hash=os.getenv("ADMIN_PASSWORD_HASH","")
     if not email or not password_hash:
@@ -194,6 +211,7 @@ def admin_login(data: LoginInput, request: Request, response: Response, db: Sess
     try: valid=data.email.lower().strip()==email and hasher.verify(password_hash,data.password)
     except VerifyMismatchError: valid=False
     if not valid: raise HTTPException(401,detail={"code":"LOGIN_FAILED","message":"Email/password admin salah."})
+    clear_throttle(request,str(data.email))
     new_admin_session(db,request,response)
     return {"data":{"authenticated":True,"email":email,"role":"admin"}}
 
