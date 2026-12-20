@@ -174,6 +174,7 @@ def verify_email(data: TokenInput, db: Session=Depends(get_db)):
 
 @router.post("/api/auth/login")
 def login(data: LoginInput, request: Request, response: Response, db: Session=Depends(get_db)):
+    require_csrf(request)
     throttle(db,request,str(data.email))
     member=db.scalar(select(Member).where(Member.email_normalized==data.email.lower().strip()))
     try:
@@ -398,6 +399,7 @@ def reset_password(data: ResetInput, db: Session=Depends(get_db)):
 
 @router.post("/api/admin/auth/login")
 def admin_login(data: LoginInput, request: Request, response: Response, db: Session=Depends(get_db)):
+    require_csrf(request)
     throttle(db,request,str(data.email))
     email=os.getenv("ADMIN_EMAIL","").lower().strip()
     password_hash=os.getenv("ADMIN_PASSWORD_HASH","")
