@@ -36,7 +36,7 @@ if(resetToken){
 }
 async function loadPrivateData(){
  if(!api.isConfigured()||!window.PionPerkasaSessionUI||!window.PionPerkasaSessionUI.isAuthenticated())return;
- await Promise.all([load(routes.profile,"#profile-state",renderProfile,"profil"),load(routes.accounts,"#accounts-state",renderAccounts,"daftar akun VPN"),load(routes.transactions,"#transactions-state",renderTransactions,"riwayat transaksi"),load(routes.wallet,"#wallet-state",renderWallet,"saldo wallet")]);
+ await Promise.all([load(routes.profile,"#profile-state",renderProfile,"profil"),load(routes.accounts,"#accounts-state",renderAccounts,"daftar akun VPN"),load(routes.transactions,"#transactions-state",renderTransactions,"riwayat transaksi"),load(routes.wallet,"#wallet-state",renderWallet,"saldo wallet"),load(routes.orders,"#orders-state",renderOrders,"riwayat order")]);
 }
 window.addEventListener("pionperkasa-session-change",e=>{if(e.detail&&e.detail.authenticated)loadPrivateData();});
 if(window.PionPerkasaSessionUI&&window.PionPerkasaSessionUI.isAuthenticated())loadPrivateData();
