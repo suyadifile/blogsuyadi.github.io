@@ -37,7 +37,7 @@ Branch: `work/pionperkasa-production-readiness`
 - Registration, normalized unique email, password hashing with Argon2id, email verification token issuance/expiry/one-time consumption, login, secure session creation/rotation/revocation, logout, recovery, password reset, throttling and generic anti-enumeration responses.
 - HttpOnly + Secure + SameSite cookies, CSRF strategy, session expiry, rate limits and security audit events.
 - Partial implementation now committed: register, verify-email, login/session/logout, recovery/reset, Argon2id, raw token digest storage, session expiry and revocation, secure cookies, CSRF check, SMTP verification/recovery.
-- Remaining: durable rate limit/lockout, test expired/reused tokens and complete session lifecycle, production mail delivery verification, and full frontend reset/verify-token flows.
+- Remaining: load/concurrency test and abuse monitoring for DB throttling, test expired/reused reset tokens and complete session lifecycle, production mail delivery verification, and frontend UX polish.
 - Acceptance: positive/negative integration tests, expired/reused tokens rejected, logout invalidates session, no private response without valid session.
 
 ### 3. Member portal APIs
@@ -47,7 +47,7 @@ Branch: `work/pionperkasa-production-readiness`
 - Acceptance: member A cannot access member B's records/config; UI states for empty/loading/error/pending are correct.
 
 ### 4. Admin identity and control plane (standard security, no MFA)
-- Admin standard email/password login (no MFA), Argon2id hash supplied by environment, secure backend-managed sessions, HttpOnly + Secure + SameSite cookies, session expiry/revocation. Durable login rate limiting and temporary lockout remain to be implemented.
+- Admin standard email/password login (no MFA), Argon2id hash supplied by environment, secure backend-managed sessions, HttpOnly + Secure + SameSite cookies, session expiry/revocation. Database-backed login throttling (10 attempts per IP/email over 15 minutes, 15-minute block) is implemented; load/concurrency tests and abuse monitoring remain.
 - Role/permission checks on every admin API route; CSRF protection and strict origin validation for cookie-authenticated mutations; server-side input validation; audit trail for sensitive actions.
 - No MFA, WebAuthn, OTP step-up, or other multi-factor login requirement. Keep the flow simple and fast.
 - Dashboard, members, accounts, servers/nodes, jobs, transactions, catalog, settings and audit APIs.
