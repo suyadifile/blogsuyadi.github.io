@@ -125,6 +125,11 @@ def create_product(payload: ProductInput, request: Request, admin: AdminUser = D
 def update_product(product_id: str, payload: ProductInput, admin: AdminUser = Depends(require_admin), origin=Depends(require_admin_origin), db: Session = Depends(get_db)):
     p = db.get(CatalogProduct, product_id)
     if not p: raise HTTPException(status_code=404, detail={"code":"PRODUCT_NOT_FOUND","message":"Paket tidak ditemukan."})
+    # Keep catalog terms stable once orders reference this product. Create a
+    # replacement product for changed price/terms; old order snapshots remain.
+    existing_orders = db.scalars(select(MemberOrder).where(MemberOrder.product_id == p.id)).all()
+    if existing_orders and p.status != "draft":
+        raise HTTPException(status_code=409, detail={"code":"PRODUCT_HAS_ORDERS","message":"Paket sudah memiliki order. Nonaktifkan paket lama dan buat paket baru untuk mengubah harga atau ketentuan."})
     for key in ["slug","name","label","description","currency","price_minor","duration_days","status","sort_order"]:
         value=getattr(payload,key)
         setattr(p,key,value.strip() if isinstance(value,str) else value)
