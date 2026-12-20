@@ -26,6 +26,10 @@ def client(monkeypatch):
     Base.metadata.drop_all(engine)
     engine.dispose()
 
+def csrf_headers(client,path):
+    token=client.get(path).json()['data']['csrf_token']
+    return {'X-CSRF-Token':token}
+
 def test_health_reports_service(client):
     response=client.get("/health")
     assert response.status_code==200
@@ -44,7 +48,7 @@ def test_member_session_fails_closed(client):
     assert response.json()["data"]["csrf_token"]
 
 def test_login_rejects_unknown_account(client):
-    response=client.post("/api/auth/login",json={"email":"missing@example.com","password":"long-not-real-password"})
+    response=client.post("/api/auth/login",json={"email":"missing@example.com","password":"long-not-real-password"},headers=csrf_headers(client,"/api/auth/session"))
     assert response.status_code==401
     assert response.json()["error"]["code"]=="LOGIN_FAILED"
 
@@ -54,7 +58,7 @@ def test_registration_requires_configured_email_delivery(client):
     assert response.json()["error"]["code"]=="EMAIL_NOT_CONFIGURED"
 
 def test_admin_login_is_standard_password_and_fails_closed_if_unconfigured(client):
-    response=client.post("/api/admin/auth/login",json={"email":"admin@example.com","password":"not-real"})
+    response=client.post("/api/admin/auth/login",json={"email":"admin@example.com","password":"not-real"},headers=csrf_headers(client,"/api/admin/auth/session"))
     assert response.status_code==503
     assert response.json()["error"]["code"]=="ADMIN_NOT_CONFIGURED"
 
@@ -70,7 +74,7 @@ def test_unknown_member_api_not_fake_success(client):
 def test_login_attempts_are_throttled(client):
     payload={"email":"throttle@example.com","password":"not-a-real-password"}
     for _ in range(10):
-        response=client.post("/api/auth/login",json=payload)
+        response=client.post("/api/auth/login",json=payload,headers=csrf_headers(client,"/api/auth/session"))
         assert response.status_code==401
     response=client.post("/api/auth/login",json=payload)
     assert response.status_code==429
@@ -100,7 +104,7 @@ def test_admin_settings_are_protected_and_audited(client,monkeypatch):
     from argon2 import PasswordHasher
     monkeypatch.setenv("ADMIN_EMAIL","root@example.com")
     monkeypatch.setenv("ADMIN_PASSWORD_HASH",PasswordHasher().hash("strong-test-admin-password"))
-    login=client.post("/api/admin/auth/login",json={"email":"root@example.com","password":"strong-test-admin-password"})
+    login=client.post("/api/admin/auth/login",json={"email":"root@example.com","password":"strong-test-admin-password"},headers=csrf_headers(client,"/api/admin/auth/session"))
     assert login.status_code==200
     session=client.get("/api/admin/auth/session")
     csrf=session.json()["data"]["csrf_token"]
@@ -150,7 +154,7 @@ def test_member_register_verify_login_and_logout_lifecycle(client,monkeypatch):
     assert verified.json()["data"]["verified"] is True
     reused=client.post("/api/auth/verify-email",json={"token":token})
     assert reused.status_code==400
-    login=client.post("/api/auth/login",json={"email":"member@example.com","password":"very-strong-member-password"})
+    login=client.post("/api/auth/login",json={"email":"member@example.com","password":"very-strong-member-password"},headers=csrf_headers(client,"/api/auth/session"))
     assert login.status_code==200
     session=client.get("/api/auth/session")
     assert session.json()["data"]["authenticated"] is True
@@ -167,15 +171,15 @@ def test_password_recovery_resets_password_and_revokes_sessions(client,monkeypat
     client.post("/api/auth/register",json={"display_name":"Recovery Test","email":"recovery@example.com","password":"old-very-strong-password"})
     verify_token=sent[0].split("#verify_token=")[1].split()[0]
     assert client.post("/api/auth/verify-email",json={"token":verify_token}).status_code==200
-    assert client.post("/api/auth/login",json={"email":"recovery@example.com","password":"old-very-strong-password"}).status_code==200
+    assert client.post("/api/auth/login",json={"email":"recovery@example.com","password":"old-very-strong-password"},headers=csrf_headers(client,"/api/auth/session")).status_code==200
     assert client.get("/api/auth/session").json()["data"]["authenticated"] is True
     client.post("/api/auth/recovery",json={"email":"recovery@example.com"})
     reset_token=sent[1].split("#reset_token=")[1].split()[0]
     reset=client.post("/api/auth/reset-password",json={"token":reset_token,"new_password":"new-very-strong-password"})
     assert reset.status_code==200
     assert client.get("/api/auth/session").json()["data"]["authenticated"] is False
-    assert client.post("/api/auth/login",json={"email":"recovery@example.com","password":"old-very-strong-password"}).status_code==401
-    assert client.post("/api/auth/login",json={"email":"recovery@example.com","password":"new-very-strong-password"}).status_code==200
+    assert client.post("/api/auth/login",json={"email":"recovery@example.com","password":"old-very-strong-password"},headers=csrf_headers(client,"/api/auth/session")).status_code==401
+    assert client.post("/api/auth/login",json={"email":"recovery@example.com","password":"new-very-strong-password"},headers=csrf_headers(client,"/api/auth/session")).status_code==200
 
 def test_admin_secret_setting_is_encrypted_and_masked(client,monkeypatch):
     from argon2 import PasswordHasher
@@ -183,7 +187,7 @@ def test_admin_secret_setting_is_encrypted_and_masked(client,monkeypatch):
     monkeypatch.setenv("ADMIN_EMAIL","root@example.com")
     monkeypatch.setenv("ADMIN_PASSWORD_HASH",PasswordHasher().hash("strong-test-admin-password"))
     monkeypatch.setenv("SETTINGS_ENCRYPTION_KEY",Fernet.generate_key().decode())
-    assert client.post("/api/admin/auth/login",json={"email":"root@example.com","password":"strong-test-admin-password"}).status_code==200
+    assert client.post("/api/admin/auth/login",json={"email":"root@example.com","password":"strong-test-admin-password"},headers=csrf_headers(client,"/api/admin/auth/session")).status_code==200
     csrf=client.get("/api/admin/auth/session").json()["data"]["csrf_token"]
     headers={"X-CSRF-Token":csrf,"Origin":"https://pionperkasa.my.id"}
     secret="do-not-return-this-secret"
