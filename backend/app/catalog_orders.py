@@ -149,18 +149,28 @@ class OrderInput(BaseModel):
 
 def order_view(o: MemberOrder):
     return {"id":o.id,"order_number":o.order_number,"product_id":o.product_id,"currency":o.currency,
-        "amount_minor":o.amount_minor,"amount_label":f"Rp{o.amount_minor:,}".replace(",","."),
+        "product_snapshot":json.loads(o.product_snapshot_json or "{}"),"amount_minor":o.amount_minor,"amount_label":f"Rp{o.amount_minor:,}".replace(",","."),
         "status":o.status,"created_at":o.created_at.isoformat() if o.created_at else None}
 
 
 @router.post("/api/member/orders", status_code=201)
 def create_order(payload: OrderInput, request: Request, db: Session = Depends(get_db)):
+    raw_idempotency = request.headers.get("Idempotency-Key", "").strip()
+    if raw_idempotency and (len(raw_idempotency) < 8 or len(raw_idempotency) > 200):
+        raise HTTPException(status_code=400, detail={"code":"INVALID_IDEMPOTENCY_KEY","message":"Idempotency-Key harus 8-200 karakter."})
     member=member_from_cookie(request,db)
     if not member: raise HTTPException(status_code=401,detail={"code":"AUTH_REQUIRED","message":"Login member diperlukan."})
+    key_digest=hashlib.sha256(raw_idempotency.encode()).hexdigest() if raw_idempotency else None
+    if key_digest:
+        prior=db.scalar(select(MemberOrder).where(MemberOrder.member_id==member.id,MemberOrder.idempotency_key_digest==key_digest))
+        if prior:
+            return {"data":order_view(prior),"message":"Order sebelumnya dikembalikan untuk Idempotency-Key yang sama."}
     product=db.get(CatalogProduct,payload.product_id)
     if not product or product.status!="active": raise HTTPException(status_code=404,detail={"code":"PRODUCT_UNAVAILABLE","message":"Paket tidak tersedia."})
+    snapshot={"product_id":product.id,"slug":product.slug,"name":product.name,"label":product.label,"description":product.description,"currency":product.currency,"price_minor":product.price_minor,"duration_days":product.duration_days,"features":json.loads(product.features_json or "[]"),"captured_at":datetime.now(timezone.utc).isoformat()}
     order=MemberOrder(id=str(uuid.uuid4()),member_id=member.id,product_id=product.id,
         order_number="PP-"+secrets.token_hex(6).upper(),currency=product.currency,amount_minor=product.price_minor,
+        product_snapshot_json=json.dumps(snapshot,ensure_ascii=False,separators=(",",":")),idempotency_key_digest=key_digest,
         status="pending_payment",created_at=datetime.now(timezone.utc))
     db.add(order); db.commit(); db.refresh(order)
     return {"data":order_view(order),"message":"Order dibuat. Menunggu pembayaran terverifikasi."}
