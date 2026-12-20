@@ -265,8 +265,8 @@ def member_create_order(data: OrderInput, request: Request, db: Session=Depends(
 def admin_orders(request: Request, db: Session=Depends(get_db), limit: int=100, offset: int=0):
     require_admin(db,request); limit=max(1,min(limit,100)); offset=max(0,offset)
     rows=db.scalars(select(MemberOrder).order_by(MemberOrder.created_at.desc()).limit(limit).offset(offset)).all()
-    return {"data":[{"id":o.id,"member_id":o.member_id,"package_id":o.package_id,"package_name":o.package_name_snapshot,"order_type":o.order_type,
-        "status":o.status,"price_amount":o.price_amount_snapshot,"currency":o.currency_snapshot,"created_at":o.created_at.isoformat()} for o in rows],
+    return {"data":[{"id":o.id,"member_id":o.member_id,"package_name":o.package_name_snapshot,"order_type":o.order_type,
+        "status":o.status,"price_label":o.currency_snapshot+" "+format(o.price_amount_snapshot,",").replace(",", "."),"created_at":o.created_at.isoformat()} for o in rows],
         "meta":{"limit":limit,"offset":offset,"total":db.query(MemberOrder).count()}}
 
 @router.put("/api/admin/orders/{order_id}")
