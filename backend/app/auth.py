@@ -87,6 +87,18 @@ def issue_token(db: Session, member: Member, purpose: str):
     db.commit()
     return raw
 
+def require_member(db: Session, request: Request):
+    member=session_member(db,request)
+    if not member or member.status!='active':
+        raise HTTPException(401,detail={'code':'AUTH_REQUIRED','message':'Login member diperlukan.'})
+    return member
+
+def require_admin(db: Session, request: Request):
+    row=session_admin(db,request)
+    if not row:
+        raise HTTPException(401,detail={'code':'ADMIN_AUTH_REQUIRED','message':'Login admin diperlukan.'})
+    return row
+
 def session_member(db: Session, request: Request):
     raw=request.cookies.get(SESSION_COOKIE)
     if not raw: return None
@@ -164,6 +176,27 @@ def login(data: LoginInput, request: Request, response: Response, db: Session=De
     clear_throttle(request,str(data.email))
     new_session(db,member,request,response)
     return {"data":{"authenticated":True,"display_name":member.display_name,"email":member.email_normalized,"role":"member"}}
+
+@router.get("/api/member/profile")
+def member_profile(request: Request, db: Session=Depends(get_db)):
+    member=require_member(db,request)
+    return {"data":{"id":member.id,"display_name":member.display_name,"email":member.email_normalized,"status":member.status,"created_at":member.created_at.isoformat()}}
+
+@router.get("/api/admin/dashboard")
+def admin_dashboard(request: Request, db: Session=Depends(get_db)):
+    require_admin(db,request)
+    total=db.query(Member).count()
+    active=db.query(Member).filter(Member.status=="active").count()
+    pending=db.query(Member).filter(Member.status=="pending_verification").count()
+    return {"data":{"member_total":total,"member_active":active,"member_pending_verification":pending,"service_status":"auth_only","commerce_configured":False,"vpn_provisioning_configured":False}}
+
+@router.get("/api/admin/members")
+def admin_members(request: Request, db: Session=Depends(get_db), limit: int=100, offset: int=0):
+    require_admin(db,request)
+    limit=max(1,min(limit,100)); offset=max(0,offset)
+    rows=db.scalars(select(Member).order_by(Member.created_at.desc()).limit(limit).offset(offset)).all()
+    items=[{"id":m.id,"display_name":m.display_name,"email":m.email_normalized,"status":m.status,"created_at":m.created_at.isoformat()} for m in rows]
+    return {"data":items,"meta":{"limit":limit,"offset":offset,"total":db.query(Member).count()}}
 
 @router.get("/api/auth/session")
 def member_session(request: Request, response: Response, db: Session=Depends(get_db)):
