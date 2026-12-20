@@ -111,7 +111,7 @@ def test_active_member_login_session_and_logout():
         assert record is not None
         assert len(record.token_hash) == 64
         assert record.token_hash != client.cookies.get("pp_member_session")
-    logout = client.post("/api/auth/logout")
+    logout = client.post("/api/auth/logout", headers={"Origin": "http://testserver"})
     assert logout.status_code == 200
     assert client.get("/api/auth/session").json()["data"]["authenticated"] is False
 
