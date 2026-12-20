@@ -20,7 +20,7 @@ async function load(){
    if(field.tagName==="SELECT")field.value=String(item.value);
    else field.value=String(item.value);
   });
-  show("success","Settings berhasil dimuat. Secret tetap masked dan tidak dikirim kembali ke browser.");
+  show("success","Settings berhasil dimuat. Secret masked; secret store "+(secretStoreReady?"siap":"belum siap")+" dan nilai rahasia tidak dikirim kembali ke browser.");
  }catch(error){show("error","Settings gagal dimuat: "+ui.formatError(error));}
 }
 form.addEventListener("submit",async event=>{
