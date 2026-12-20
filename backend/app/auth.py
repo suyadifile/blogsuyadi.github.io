@@ -230,9 +230,9 @@ class SettingInput(BaseModel):
 SETTING_KEYS = {
     "site_name", "logo_url", "favicon_url", "hero_copy", "member_copy",
     "announcement_text", "announcement_status", "payment_provider", "ssl_mode",
-    "payment_api_key", "payment_webhook_secret", "cloudflare_api_token", "cloudflare_zone_id"
+    "payment_api_key", "payment_webhook_secret", "cloudflare_api_token", "cloudflare_zone_id",\n    "smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_from", "smtp_sender_name", "smtp_security"
 }
-SECRET_SETTING_KEYS = {"payment_api_key", "payment_webhook_secret", "cloudflare_api_token"}
+SECRET_SETTING_KEYS = {"payment_api_key", "payment_webhook_secret", "cloudflare_api_token", "smtp_password"}
 
 def encryption():
     key=os.getenv("SETTINGS_ENCRYPTION_KEY","")
@@ -363,7 +363,68 @@ def admin_update_setting(data: SettingInput, request: Request, db: Session=Depen
     db.commit()
     return {"data":{"key":data.key,"saved":True,"secret":data.key in SECRET_SETTING_KEYS,"configured":bool(data.value),"value":None if data.key in SECRET_SETTING_KEYS else data.value}}
 
-@router.get("/api/admin/audit")
+
+class SMTPConfigInput(BaseModel):
+    host: str = Field(default="smtp.gmail.com",max_length=255)
+    port: int = Field(default=587,ge=1,le=65535)
+    username: str = Field(max_length=320)
+    password: str = Field(default="",max_length=512)
+    sender_email: str = Field(max_length=320)
+    sender_name: str = Field(default="PionPerkasa VPN",max_length=120)
+    security: str = Field(default="starttls",pattern="^(starttls|ssl|none)$")
+
+def _smtp_settings(db: Session):
+    rows=db.scalars(select(SystemSetting).where(SystemSetting.key.like("smtp_%"))).all()
+    vals={r.key:r.value for r in rows}
+    secret=vals.get("smtp_password","")
+    if secret:
+        secret=encryption().decrypt(secret.encode()).decode()
+    return {"host":vals.get("smtp_host","smtp.gmail.com"),"port":int(vals.get("smtp_port","587")),
+            "username":vals.get("smtp_user",""),"password":secret,"sender_email":vals.get("smtp_from",""),
+            "sender_name":vals.get("smtp_sender_name","PionPerkasa VPN"),"security":vals.get("smtp_security","starttls")}
+
+@router.get("/api/admin/smtp")
+def admin_smtp_get(request: Request, db: Session=Depends(get_db)):
+    require_admin(db,request); cfg=_smtp_settings(db)
+    return {"data":{"host":cfg["host"],"port":cfg["port"],"username":cfg["username"],
+        "sender_email":cfg["sender_email"],"sender_name":cfg["sender_name"],"security":cfg["security"],
+        "password_configured":bool(cfg["password"]),"password_masked":"••••••••" if cfg["password"] else ""}}
+
+@router.put("/api/admin/smtp")
+def admin_smtp_save(data: SMTPConfigInput, request: Request, db: Session=Depends(get_db)):
+    require_admin(db,request); require_csrf(request)
+    if data.security=="starttls" and data.port not in (25,587): raise HTTPException(422,detail={"code":"SMTP_PORT_SECURITY_MISMATCH","message":"STARTTLS umumnya menggunakan port 587."})
+    if data.security=="ssl" and data.port!=465: raise HTTPException(422,detail={"code":"SMTP_PORT_SECURITY_MISMATCH","message":"SMTP SSL umumnya menggunakan port 465."})
+    if not data.username.strip() or not data.sender_email.strip(): raise HTTPException(422,detail={"code":"SMTP_FIELDS_REQUIRED","message":"Username dan alamat pengirim wajib diisi."})
+    vals={"smtp_host":data.host.strip(),"smtp_port":str(data.port),"smtp_user":data.username.strip(),"smtp_from":data.sender_email.strip(),"smtp_sender_name":data.sender_name.strip(),"smtp_security":data.security}
+    if data.password: vals["smtp_password"]=encryption().encrypt(data.password.encode()).decode()
+    elif db.get(SystemSetting,"smtp_password") is None: vals["smtp_password"]=""
+    for key,value in vals.items():
+        row=db.get(SystemSetting,key)
+        if row: row.value=value; row.is_secret=(key=="smtp_password"); row.updated_at=now()
+        else: db.add(SystemSetting(key=key,value=value,is_secret=(key=="smtp_password"),updated_at=now()))
+    db.add(AuditEvent(id=str(uuid4()),actor=os.getenv("ADMIN_EMAIL","admin"),action="smtp.settings_saved",target="smtp",details=json.dumps({"host":data.host,"port":data.port,"security":data.security,"password_changed":bool(data.password)}),created_at=now()))
+    db.commit()
+    return {"data":{"saved":True,"password_configured":bool(vals.get("smtp_password") or db.get(SystemSetting,"smtp_password"))}}
+
+@router.post("/api/admin/smtp/test")
+def admin_smtp_test(request: Request, db: Session=Depends(get_db)):
+    require_admin(db,request); require_csrf(request); cfg=_smtp_settings(db)
+    if not all((cfg["host"],cfg["username"],cfg["password"],cfg["sender_email"])):
+        raise HTTPException(409,detail={"code":"SMTP_INCOMPLETE","message":"Lengkapi SMTP host, username, App Password dan sender email dahulu."})
+    try:
+        msg=EmailMessage(); msg["Subject"]="Tes SMTP PionPerkasa VPN"; msg["From"]=f'{cfg["sender_name"]} <{cfg["sender_email"]}>'; msg["To"]=cfg["sender_email"]; msg.set_content("Tes pengiriman SMTP berhasil dipicu dari Admin PionPerkasa VPN.")
+        if cfg["security"]=="ssl":
+            with smtplib.SMTP_SSL(cfg["host"],cfg["port"],timeout=15) as smtp: smtp.login(cfg["username"],cfg["password"]); smtp.send_message(msg)
+        else:
+            with smtplib.SMTP(cfg["host"],cfg["port"],timeout=15) as smtp:
+                if cfg["security"]=="starttls": smtp.starttls()
+                smtp.login(cfg["username"],cfg["password"]); smtp.send_message(msg)
+        return {"data":{"sent":True,"recipient":cfg["sender_email"],"message":"Email tes berhasil dikirim."}}
+    except Exception as exc:
+        db.add(AuditEvent(id=str(uuid4()),actor=os.getenv("ADMIN_EMAIL","admin"),action="smtp.test_failed",target="smtp",details=json.dumps({"error_type":type(exc).__name__}),created_at=now())); db.commit()
+        raise HTTPException(502,detail={"code":"SMTP_TEST_FAILED","message":"Pengiriman tes gagal. Periksa konfigurasi Gmail/App Password."})
+\n@router.get("/api/admin/audit")
 def admin_audit(request: Request, db: Session=Depends(get_db), limit: int=100, offset: int=0):
     require_admin(db,request); limit=max(1,min(limit,100)); offset=max(0,offset)
     rows=db.scalars(select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(limit).offset(offset)).all()
