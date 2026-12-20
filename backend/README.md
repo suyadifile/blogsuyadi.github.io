@@ -89,3 +89,19 @@ account creation. `app/provisioning_adapter.py` defines the contract for a
 future panel adapter. No panel API, credentials, account provisioning, retry
 worker, reconciliation, or expiry automation is configured. Jobs remain queued
 until a verified adapter and worker are implemented and deployed.
+
+
+## Worker execution boundary
+
+`app/provisioning_worker.py` provides a callable single-job worker core. It
+claims a queued row with a conditional database update, increments attempts,
+reconciles via adapter lookup before attempting create, stores a bounded
+external account reference on success, and requeues failures up to a retry
+limit (then marks them failed). Error persistence stores only exception type,
+not raw exception messages, to avoid leaking panel credentials or personal data.
+
+The worker is not started by FastAPI and is not a production daemon yet. Calling
+it without an adapter is a safe no-op that leaves the job queued. A production
+deployment still requires a verified, idempotent panel adapter, stale
+`processing` job recovery/lease policy, scheduler/service supervision,
+operational monitoring, and integration/E2E tests against an isolated test panel.
