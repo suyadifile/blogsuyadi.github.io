@@ -1,0 +1,81 @@
+# PionPerkasa VPN — Project Status and Release Roadmap
+
+Last reviewed: 2026-12-20
+Branch: `work/pionperkasa-production-readiness`
+
+## Verified repository state
+
+- Public website and member/admin HTML panel scaffolds are present.
+- Frontend API adapter supports JSON requests, timeout/error handling, credentialed requests, no-store caching, and redirect rejection.
+- Member private sections are hidden by default and shown only after the frontend session UI receives a positive backend session check. This is a UI privacy gate, not an authorization boundary.
+- Admin/member flows can make selected API GET/POST calls when a public API origin is configured; backend enforcement remains mandatory.
+- FastAPI backend has `GET /health`, empty `GET /api/public/catalog`, and fail-closed `GET /api/auth/session`.
+- Other auth routes currently return 501. Unknown API routes return 501 rather than fake success.
+- SQLAlchemy schema and first Alembic migration create member, session, and one-time-token tables.
+- Existing tests cover health, empty catalog, unauthenticated session, and fail-closed unimplemented endpoints.
+- `assets/config.js` API base URL is blank; frontend remains preview mode.
+- No live backend VPS, payment gateway, VPN panel, or production customer services are connected through this repository.
+
+## Release blocker status
+
+**Not production-ready.** UI scaffolds, a transport adapter, and database schema do not constitute a working commercial VPN service. Production readiness requires functional server-side implementation and test evidence for the modules below.
+
+## Work plan (ordered, with acceptance criteria)
+
+### 0. Repository and architecture audit
+- Confirm actual repository paths, UI-to-API contracts, DB schema, migration, dependencies, CI and branch/deployment setup.
+- Remove stale template documentation and publish a verified status/roadmap.
+- Acceptance: docs accurately describe shipped code and explicitly distinguish preview, staging, and production.
+
+### 1. Public website and catalog
+- Finish responsive public pages, accessibility, SEO, branded metadata/favicon, legal/service terms and contact/support flow.
+- Load published catalog only from backend; no guessed prices, package limits, or business rules.
+- Acceptance: mobile/desktop browser checks, no console errors, all links and public catalog states tested.
+
+### 2. Member identity and authentication
+- Registration, normalized unique email, password hashing with Argon2id, email verification token issuance/expiry/one-time consumption, login, secure session creation/rotation/revocation, logout, recovery, password reset, throttling and generic anti-enumeration responses.
+- HttpOnly + Secure + SameSite cookies, CSRF strategy, session expiry, rate limits and security audit events.
+- Acceptance: positive/negative integration tests, expired/reused tokens rejected, logout invalidates session, no private response without valid session.
+
+### 3. Member portal APIs
+- Profile, own account list/details/config QR, order history, wallet and transaction views, trial/purchase requests, deposit/payment intents.
+- Server-side ownership check on every endpoint; only safe display data returned; secrets/config exposed only with authorization.
+- Acceptance: member A cannot access member B's records/config; UI states for empty/loading/error/pending are correct.
+
+### 4. Admin identity and control plane
+- Separate admin auth and role-based permissions, MFA/step-up, secure sessions, rate limiting, immutable/append-only audit events.
+- Dashboard, members, accounts, servers/nodes, jobs, transactions, catalog, settings and audit APIs.
+- All mutations validated, permission-checked, audited, and protected against CSRF/replay/idempotency issues.
+- Acceptance: authorization matrix tests, MFA negative/positive tests, sensitive changes auditable, no frontend-only access control.
+
+### 5. Catalog, orders, billing and payment
+- Backend-owned package/catalog model; order lifecycle and idempotency; payment intents and trusted provider integration.
+- Provider webhook signature validation, replay protection, event deduplication, reconciliation, refund/failed/expired states and audit.
+- Admin UI may configure non-secret settings; provider secrets stay in server-side secret storage.
+- Acceptance: sandbox provider end-to-end tests; browser redirect never marks payment paid; duplicate webhook does not duplicate credit/order.
+
+### 6. VPN provisioning and lifecycle
+- Isolated server/node adapter; queue/worker; idempotent create/update/delete; status and retry; expiry enforcement; job logs and audit.
+- Never expose VPN panel credentials or private config to frontend; never operate live production services during development without explicit permission.
+- Acceptance: isolated test-node E2E, failed operation retry safety, duplicate jobs harmless, expired account deletion behavior explicitly approved and tested.
+
+### 7. System settings and plugin extensibility
+- Admin-configurable logo/favicon, public/member wording, announcements, safe non-secret settings, payment-provider configuration metadata, Cloudflare/SSL status/config workflow, and cache cleanup.
+- Secret fields must be handled by backend secret management and masked on read; actions require role, confirmation, and audit.
+- Acceptance: persisted settings, permission tests, secrets never returned in API responses or committed.
+
+### 8. Operations and release
+- Separate staging VPS/database; least-privilege service accounts; HTTPS, strict CORS, backups/restore rehearsal, migrations, monitoring, log redaction, health/readiness checks and incident/recovery docs.
+- Verify GitHub Pages workflow, custom domain, DNS/TLS and live browser on desktop/mobile.
+- Acceptance: reproducible staging deploy, tested rollback/restore, E2E pass, security review, explicit owner approval before production release.
+
+## External decisions / inputs required before production
+
+- Final API hostname and staging VPS/network details.
+- Email provider/SMTP or transactional email service for verification/recovery.
+- Approved package catalog, price/currency, service terms, trial rules, account lifecycle policy and customer support flow.
+- Payment gateway/provider, merchant onboarding, webhook URL, sandbox credentials (entered only in secret storage).
+- VPN provisioning API contract, target test node and explicit permission for any service changes.
+- Admin identities/roles, MFA policy, and chosen secret-management method.
+
+Do not infer these values or embed secrets in the repository. When inputs are unavailable, implement safely with disabled/unconfigured states and test those states rather than claiming production functionality.
