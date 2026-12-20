@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import AdminSession, AdminUser, SystemSetting, AdminAuditEvent
+from app.rate_limit import enforce_rate_limit
 
 router = APIRouter(prefix="/api/admin/auth", tags=["admin-auth"])
 COOKIE = "pp_admin_session"
@@ -142,6 +143,7 @@ def deliver(config: dict, recipient: str, subject: str, body: str):
 
 @router.post("/login")
 def login(payload: AdminLogin, request: Request, response: Response, db: Session=Depends(get_db)):
+    enforce_rate_limit(request, db, 'admin_login', 10, 600)
     user=db.scalar(select(AdminUser).where(AdminUser.email_normalized==payload.email))
     if not user or user.status!="active":
         return JSONResponse(status_code=401,content={"error":{"code":"INVALID_CREDENTIALS","message":"Email atau password admin salah."}})
@@ -191,7 +193,8 @@ def put_smtp(payload: SMTPConfig,user: AdminUser=Depends(require_admin),db: Sess
     return {"data":{"saved":True},"message":"Konfigurasi SMTP tersimpan terenkripsi di backend. Lakukan Test SMTP untuk memvalidasi koneksi."}
 
 @router.post("/smtp/test")
-def test_smtp(payload: SMTPTest,user: AdminUser=Depends(require_admin),db: Session=Depends(get_db)):
+def test_smtp(payload: SMTPTest,request: Request,user: AdminUser=Depends(require_admin),db: Session=Depends(get_db)):
+    enforce_rate_limit(request, db, 'smtp_test', 3, 3600)
     try:
         deliver(smtp_config(db),payload.recipient,"Test email PionPerkasa VPN","Email tes SMTP diminta dari Admin Panel. Jika email ini diterima, koneksi SMTP berhasil mengirim pesan.")
     except (OSError,smtplib.SMTPException,ValueError,RuntimeError) as exc:
