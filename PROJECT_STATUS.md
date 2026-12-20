@@ -42,11 +42,12 @@ Branch: `work/pionperkasa-production-readiness`
 - Server-side ownership check on every endpoint; only safe display data returned; secrets/config exposed only with authorization.
 - Acceptance: member A cannot access member B's records/config; UI states for empty/loading/error/pending are correct.
 
-### 4. Admin identity and control plane
-- Separate admin auth and role-based permissions, MFA/step-up, secure sessions, rate limiting, immutable/append-only audit events.
+### 4. Admin identity and control plane (standard security, no MFA)
+- Admin login with strong password hashing, secure backend-managed sessions, HttpOnly + Secure + SameSite cookies, session expiry/rotation/revocation, login rate limiting and temporary lockout against brute force.
+- Role/permission checks on every admin API route; CSRF protection and strict origin validation for cookie-authenticated mutations; server-side input validation; audit trail for sensitive actions.
+- No MFA, WebAuthn, OTP step-up, or other multi-factor login requirement. Keep the flow simple and fast.
 - Dashboard, members, accounts, servers/nodes, jobs, transactions, catalog, settings and audit APIs.
-- All mutations validated, permission-checked, audited, and protected against CSRF/replay/idempotency issues.
-- Acceptance: authorization matrix tests, MFA negative/positive tests, sensitive changes auditable, no frontend-only access control.
+- Acceptance: authorization tests, brute-force/rate-limit tests, session invalidation tests, CSRF tests, sensitive changes auditable, and no frontend-only access control.
 
 ### 5. Catalog, orders, billing and payment
 - Backend-owned package/catalog model; order lifecycle and idempotency; payment intents and trusted provider integration.
@@ -76,6 +77,6 @@ Branch: `work/pionperkasa-production-readiness`
 - Approved package catalog, price/currency, service terms, trial rules, account lifecycle policy and customer support flow.
 - Payment gateway/provider, merchant onboarding, webhook URL, sandbox credentials (entered only in secret storage).
 - VPN provisioning API contract, target test node and explicit permission for any service changes.
-- Admin identities/roles, MFA policy, and chosen secret-management method.
+- Admin identities/roles and chosen secret-management method.
 
 Do not infer these values or embed secrets in the repository. When inputs are unavailable, implement safely with disabled/unconfigured states and test those states rather than claiming production functionality.
