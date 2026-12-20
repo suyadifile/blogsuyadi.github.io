@@ -400,7 +400,7 @@ def reset_password(data: ResetInput, db: Session=Depends(get_db)):
 
 @router.post("/api/admin/auth/login")
 def admin_login(data: LoginInput, request: Request, response: Response, db: Session=Depends(get_db)):
-    throttle(request,str(data.email))
+    throttle(db,request,str(data.email))
     email=os.getenv("ADMIN_EMAIL","").lower().strip()
     password_hash=os.getenv("ADMIN_PASSWORD_HASH","")
     if not email or not password_hash:
@@ -408,7 +408,7 @@ def admin_login(data: LoginInput, request: Request, response: Response, db: Sess
     try: valid=data.email.lower().strip()==email and hasher.verify(password_hash,data.password)
     except (VerifyMismatchError, InvalidHashError): valid=False
     if not valid: raise HTTPException(401,detail={"code":"LOGIN_FAILED","message":"Email/password admin salah."})
-    clear_throttle(request,str(data.email))
+    clear_throttle(db,request,str(data.email))
     new_admin_session(db,request,response)
     return {"data":{"authenticated":True,"email":email,"role":"admin"}}
 
