@@ -135,3 +135,26 @@ def test_admin_can_publish_package_to_public_catalog(client,monkeypatch):
     assert catalog.status_code==200
     assert catalog.json()["data"][0]["name"]=="Test Package"
     assert catalog.json()["data"][0]["price_label"]=="IDR 125.000"
+
+def test_member_register_verify_login_and_logout_lifecycle(client,monkeypatch):
+    sent=[]
+    monkeypatch.setenv("SMTP_HOST","smtp.test.invalid")
+    monkeypatch.setenv("SMTP_FROM","noreply@pionperkasa.test")
+    monkeypatch.setattr("app.auth.send_mail",lambda to,subject,body:sent.append(body))
+    register=client.post("/api/auth/register",json={"display_name":"Member Test","email":"member@example.com","password":"very-strong-member-password"})
+    assert register.status_code==200
+    assert len(sent)==1
+    token=sent[0].split("#verify_token=")[1].split()[0]
+    verified=client.post("/api/auth/verify-email",json={"token":token})
+    assert verified.status_code==200
+    assert verified.json()["data"]["verified"] is True
+    reused=client.post("/api/auth/verify-email",json={"token":token})
+    assert reused.status_code==400
+    login=client.post("/api/auth/login",json={"email":"member@example.com","password":"very-strong-member-password"})
+    assert login.status_code==200
+    session=client.get("/api/auth/session")
+    assert session.json()["data"]["authenticated"] is True
+    csrf=session.json()["data"]["csrf_token"]
+    logout=client.post("/api/auth/logout",headers={"X-CSRF-Token":csrf,"Origin":"https://pionperkasa.my.id"})
+    assert logout.status_code==200
+    assert client.get("/api/auth/session").json()["data"]["authenticated"] is False
