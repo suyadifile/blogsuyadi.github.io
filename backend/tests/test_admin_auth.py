@@ -77,3 +77,13 @@ def test_admin_logout_revokes_session():
     client.post("/api/admin/auth/login",json={"email":"owner@example.test","password":"test-admin-password-123"})
     assert client.post("/api/admin/auth/logout").status_code==200
     assert client.get("/api/admin/auth/session").json()["data"]["authenticated"] is False
+
+
+def test_admin_cookie_mutation_requires_origin():
+    reset()
+    client.post("/api/admin/auth/login",json={"email":"owner@example.test","password":"test-admin-password-123"})
+    no_origin = TestClient(app)
+    no_origin.cookies.update(client.cookies)
+    response = no_origin.put("/api/admin/auth/smtp",json={"host":"smtp.example.test","port":587,"username":"","password":"","from_email":"noreply@example.test","from_name":"Pion VPN","starttls":True})
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "ORIGIN_REQUIRED"
