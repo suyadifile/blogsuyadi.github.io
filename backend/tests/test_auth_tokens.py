@@ -7,9 +7,9 @@ from fastapi.testclient import TestClient
 
 from app.database import get_db
 from app.models import Base, Member, MemberSession, MemberToken
-from app.main import app, settings, password_hasher, token_digest
+from app.main import app, settings, password_hasher, token_digest, smtp_is_ready
 
-engine = create_engine("sqlite:///./pytest-shared.db", connect_args={"check_same_thread": False})
+engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 def override_db():
     db = SessionLocal()
@@ -35,7 +35,7 @@ def active_member(email="recover@example.com"):
 
 def test_register_requires_mail_configuration(monkeypatch):
     reset()
-    monkeypatch.setattr(settings, "smtp_host", "")
+    monkeypatch.setattr("app.main.smtp_is_ready", lambda db: False)
     r = client.post("/api/auth/register", json={"email":"new@example.com","display_name":"New User","password":"SecurePassword_1234"})
     assert r.status_code == 503
     with SessionLocal() as db:
@@ -43,7 +43,7 @@ def test_register_requires_mail_configuration(monkeypatch):
 
 def test_verify_email_consumes_token_once(monkeypatch):
     reset()
-    monkeypatch.setattr(settings, "smtp_host", "smtp.test")
+    monkeypatch.setattr("app.main.smtp_is_ready", lambda db: True)
     monkeypatch.setattr(settings, "smtp_from_email", "noreply@example.com")
     sent = {}
     monkeypatch.setattr("app.main.send_email", lambda db, recipient, subject, body: sent.setdefault("body", body) is None)
@@ -63,7 +63,7 @@ def test_password_reset_changes_hash_and_revokes_sessions(monkeypatch):
     monkeypatch.setattr(settings, "smtp_host", "smtp.test")
     monkeypatch.setattr(settings, "smtp_from_email", "noreply@example.com")
     sent = {}
-    monkeypatch.setattr("app.main.send_email", lambda recipient, subject, body: sent.setdefault("body", body) is None)
+    monkeypatch.setattr("app.main.send_email", lambda db, recipient, subject, body: sent.setdefault("body", body) is None)
     with SessionLocal() as db:
         db.add(MemberSession(id="old-session",member_id="test-member",token_hash="a"*64,expires_at=datetime.now(timezone.utc)))
         db.commit()
