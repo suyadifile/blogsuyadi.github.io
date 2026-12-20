@@ -56,7 +56,6 @@ class MemberToken(Base):
 
 
 Index("ix_member_tokens_purpose_expiry", MemberToken.purpose, MemberToken.expires_at)
-Index("ix_member_orders_member_id_idempotency", MemberOrder.member_id, MemberOrder.idempotency_key_digest, unique=True)
 
 
 class AdminUser(Base):
@@ -166,3 +165,5 @@ class RateLimitBucket(Base):
     window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
     count: Mapped[int] = mapped_column(nullable=False, default=0)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+Index("ix_member_orders_member_id_idempotency", MemberOrder.member_id, MemberOrder.idempotency_key_digest, unique=True)
