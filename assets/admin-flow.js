@@ -94,11 +94,16 @@
         route.label + ": API belum dikonfigurasi; mode preview, tidak ada request dikirim."));
       return;
     }
+    if (!global.PionPerkasaSessionUI || !global.PionPerkasaSessionUI.isAuthenticated()) {
+      routes.forEach(route => ui.showState(messageFor(route.section), "idle", route.label + ": login admin diperlukan; belum ada request data privat."));
+      return;
+    }
     // Read-only GETs only. Never perform admin mutations automatically.
     routes.forEach(route => load(route));
   }
 
-  global.addEventListener("pionperkasa-session-change", event => { if (event.detail && event.detail.authenticated) boot(); });\n  global.PionPerkasaAdminApi = Object.freeze({ loadAll: boot, load });
+  global.addEventListener("pionperkasa-session-change", event => { if (event.detail && event.detail.authenticated) boot(); });
+  global.PionPerkasaAdminApi = Object.freeze({ loadAll: boot, load });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })(window);
