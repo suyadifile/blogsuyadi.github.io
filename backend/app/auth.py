@@ -135,7 +135,7 @@ def register(data: RegisterInput, db: Session=Depends(get_db)):
     db.add(member); db.commit()
     raw=issue_token(db,member,"verify_email")
     try:
-        link=os.getenv("PUBLIC_SITE_URL","https://pionperkasa.my.id").rstrip("/")+"/member.html?verify_token="+raw
+        link=os.getenv("PUBLIC_SITE_URL","https://pionperkasa.my.id").rstrip("/")+"/member.html#verify_token="+raw
         send_mail(email,"Verifikasi akun PionPerkasa VPN","Buka tautan untuk verifikasi email: "+link+"\nToken berlaku "+str(TOKEN_MINUTES)+" menit.")
     except Exception:
         db.delete(member); db.commit()
@@ -155,7 +155,7 @@ def login(data: LoginInput, request: Request, response: Response, db: Session=De
     member=db.scalar(select(Member).where(Member.email_normalized==data.email.lower().strip()))
     try:
         valid=bool(member and hasher.verify(member.password_hash,data.password))
-    except VerifyMismatchError: valid=False
+    except (VerifyMismatchError, Exception): valid=False
     if not valid or member.status!="active":
         raise HTTPException(401,detail={"code":"LOGIN_FAILED","message":"Email/password salah atau akun belum diverifikasi."})
     if hasher.check_needs_rehash(member.password_hash): member.password_hash=hasher.hash(data.password); db.commit()
@@ -186,7 +186,7 @@ def recovery(data: RecoveryInput, db: Session=Depends(get_db)):
     if member:
         raw=issue_token(db,member,"password_reset")
         try:
-            link=os.getenv("PUBLIC_SITE_URL","https://pionperkasa.my.id").rstrip("/")+"/member.html?reset_token="+raw
+            link=os.getenv("PUBLIC_SITE_URL","https://pionperkasa.my.id").rstrip("/")+"/member.html#reset_token="+raw
             send_mail(member.email_normalized,"Pemulihan password PionPerkasa VPN","Tautan reset password: "+link+"\nToken berlaku "+str(TOKEN_MINUTES)+" menit.")
         except Exception:
             # Generic response prevents email enumeration; operational error is logged server-side.
