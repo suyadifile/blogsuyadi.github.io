@@ -104,3 +104,27 @@ def test_order_snapshot_is_immutable_and_idempotency_key_reuses_order():
     assert second.status_code==201 and second.json()["data"]["id"]==order_id
     assert second.json()["data"]["amount_minor"]==50000
     assert second.json()["data"]["product_snapshot"]["name"]=="VPN 30 Hari"
+
+
+def test_member_can_view_order_detail_and_cancel_pending_order():
+    reset(); login_admin()
+    product=client.post("/api/admin/catalog",json=product_payload()).json()["data"]
+    client.post("/api/admin/auth/logout")
+    import secrets,hashlib,uuid
+    raw=secrets.token_urlsafe(32)
+    with TestingSessionLocal() as db:
+        db.add(MemberSession(id=str(uuid.uuid4()),member_id="member-1",token_hash=hashlib.sha256(raw.encode()).hexdigest(),expires_at=datetime.now(timezone.utc)+timedelta(hours=2)))
+        db.commit()
+    client.cookies.set("pp_member_session",raw)
+    created=client.post("/api/member/orders",json={"product_id":product["id"]})
+    assert created.status_code==201
+    order_id=created.json()["data"]["id"]
+    detail=client.get("/api/member/orders/"+order_id)
+    assert detail.status_code==200 and detail.json()["data"]["id"]==order_id
+    cancelled=client.post("/api/member/orders/"+order_id+"/cancel",headers={"Origin":"http://testserver"})
+    assert cancelled.status_code==200 and cancelled.json()["data"]["status"]=="cancelled"
+    again=client.post("/api/member/orders/"+order_id+"/cancel",headers={"Origin":"http://testserver"})
+    assert again.status_code==409
+    assert client.get("/api/member/orders/"+order_id).status_code==200
+    client.cookies.clear()
+    assert client.get("/api/member/orders/"+order_id).status_code==401
