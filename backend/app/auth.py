@@ -84,17 +84,38 @@ def cookie(response: Response, name: str, value: str, max_age: int):
 def clear_cookie(response: Response, name: str):
     response.delete_cookie(name, path="/", secure=True, httponly=name != CSRF_COOKIE, samesite="none")
 
-def send_mail(to: str, subject: str, body: str):
-    host=os.getenv("SMTP_HOST"); user=os.getenv("SMTP_USER"); password=os.getenv("SMTP_PASSWORD")
-    sender=os.getenv("SMTP_FROM")
-    if not (host and sender):
-        raise HTTPException(503, detail={"code":"EMAIL_NOT_CONFIGURED","message":"Email verifikasi/pemulihan belum dikonfigurasi oleh administrator."})
-    msg=EmailMessage(); msg["Subject"]=subject; msg["From"]=sender; msg["To"]=to; msg.set_content(body)
-    port=int(os.getenv("SMTP_PORT","587"))
-    with smtplib.SMTP(host,port,timeout=15) as smtp:
-        smtp.starttls()
-        if user and password: smtp.login(user,password)
-        smtp.send_message(msg)
+def send_mail(to: str, subject: str, body: str, db: Session | None = None):
+    cfg=None
+    if db is not None:
+        try:
+            rows=db.scalars(select(SystemSetting).where(SystemSetting.key.like("smtp_%"))).all()
+            vals={row.key:row.value for row in rows}
+            if vals.get("smtp_host") and vals.get("smtp_from"):
+                secret=vals.get("smtp_password","")
+                password=Fernet(os.getenv("SETTINGS_ENCRYPTION_KEY","").encode()).decrypt(secret.encode()).decode() if secret else ""
+                cfg={"host":vals["smtp_host"],"user":vals.get("smtp_user",""),"password":password,
+                     "sender":vals["smtp_from"],"port":int(vals.get("smtp_port","587")),
+                     "security":vals.get("smtp_security","starttls"),"sender_name":vals.get("smtp_sender_name","PionPerkasa VPN")}
+        except Exception:
+            cfg=None
+    if cfg is None:
+        host=os.getenv("SMTP_HOST"); user=os.getenv("SMTP_USER"); password=os.getenv("SMTP_PASSWORD")
+        sender=os.getenv("SMTP_FROM"); port=int(os.getenv("SMTP_PORT","587")); security="starttls"; sender_name=""
+        if not (host and sender):
+            raise HTTPException(503,detail={"code":"EMAIL_NOT_CONFIGURED","message":"Email verifikasi/pemulihan belum dikonfigurasi oleh administrator."})
+        cfg={"host":host,"user":user,"password":password,"sender":sender,"port":port,"security":security,"sender_name":sender_name}
+    msg=EmailMessage(); msg["Subject"]=subject
+    msg["From"]=f'{cfg["sender_name"]} <{cfg["sender"]}>' if cfg["sender_name"] else cfg["sender"]
+    msg["To"]=to; msg.set_content(body)
+    if cfg["security"]=="ssl":
+        with smtplib.SMTP_SSL(cfg["host"],cfg["port"],timeout=15) as smtp:
+            if cfg["user"] and cfg["password"]: smtp.login(cfg["user"],cfg["password"])
+            smtp.send_message(msg)
+    else:
+        with smtplib.SMTP(cfg["host"],cfg["port"],timeout=15) as smtp:
+            if cfg["security"]=="starttls": smtp.starttls()
+            if cfg["user"] and cfg["password"]: smtp.login(cfg["user"],cfg["password"])
+            smtp.send_message(msg)
 
 def issue_token(db: Session, member: Member, purpose: str):
     raw=secrets.token_urlsafe(36)
