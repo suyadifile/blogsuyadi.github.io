@@ -33,7 +33,7 @@ The migration does not create a PostgreSQL role or database. Provision them sepa
 - Password minimum is 12 characters; passwords are hashed with Argon2id. Verification/reset tokens are random and only their SHA-256 digests are stored; they expire and are single-use.
 - Session tokens are random, server-side hashed, expiring and revocable. Cookies use `HttpOnly`, `Secure`, `SameSite=None` for the cross-origin HTTPS frontend/API. CSRF token is returned from session endpoint and kept in frontend memory for POST requests.
 - Basic login throttling currently limits 10 attempts per IP/email in 15 minutes, but it is process-local and does not persist across workers/restarts. Replace with shared/durable rate limiting and add lockout/abuse monitoring before public exposure.
-- Admin auth currently uses one configured admin identity from environment; admin user management, role hierarchy, protected admin resource APIs and sensitive-action audit are not implemented yet.
+- Admin auth currently uses one configured admin identity from environment; role hierarchy and admin resource APIs are still limited. Admin system settings are persisted, secrets are encrypted with Fernet under `SETTINGS_ENCRYPTION_KEY`, secret values are write-only/masked, and setting changes create audit events. Cloudflare/SSL fields only save configuration; they do not automatically alter DNS or certificates.
 
 ## Local development
 
@@ -53,7 +53,7 @@ pip install pytest httpx
 PYTHONPATH=. pytest -q
 ```
 
-## Before staging or production
+Generate a Fernet key with `python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'` and store it privately as `SETTINGS_ENCRYPTION_KEY`. Back it up securely; losing it makes encrypted payment/Cloudflare secrets unrecoverable.\n\n## Before staging or production
 
 1. Run migrations against a dedicated staging database and verify backup/restore.
 2. Add shared/durable rate limiting, abuse monitoring, password-reset UX and SMTP delivery integration tests.
