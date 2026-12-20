@@ -168,3 +168,38 @@ def test_authenticated_cookie_mutation_requires_origin():
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "ORIGIN_REQUIRED"
     client.cookies.clear()
+
+
+def test_member_can_update_display_name_after_login():
+    clear_db()
+    client.cookies.clear()
+    client.post("/api/auth/register", json={"email":"editprofile@example.com","display_name":"Old Name","password":"LongSecurePassword_123"})
+    with TestingSessionLocal() as db:
+        member = db.scalar(select(Member).where(Member.email_normalized == "editprofile@example.com"))
+        member.status = "active"
+        member.email_verified_at = datetime.now(timezone.utc)
+        db.commit()
+    assert client.post("/api/auth/login", json={"email":"editprofile@example.com","password":"LongSecurePassword_123"}).status_code == 200
+    response = client.put("/api/member/profile", headers={"Origin":"http://testserver"}, json={"display_name":"  New   Display Name "})
+    assert response.status_code == 200
+    assert response.json()["data"]["display_name"] == "New Display Name"
+    assert client.get("/api/member/profile").json()["data"]["display_name"] == "New Display Name"
+
+
+def test_member_change_password_requires_current_password_and_revokes_sessions():
+    clear_db()
+    client.cookies.clear()
+    client.post("/api/auth/register", json={"email":"changepw@example.com","display_name":"Change Password","password":"LongSecurePassword_123"})
+    with TestingSessionLocal() as db:
+        member = db.scalar(select(Member).where(Member.email_normalized == "changepw@example.com"))
+        member.status = "active"
+        member.email_verified_at = datetime.now(timezone.utc)
+        db.commit()
+    assert client.post("/api/auth/login", json={"email":"changepw@example.com","password":"LongSecurePassword_123"}).status_code == 200
+    bad = client.post("/api/member/change-password", headers={"Origin":"http://testserver"}, json={"current_password":"WrongPassword_123","new_password":"AnotherSecurePassword_456"})
+    assert bad.status_code == 400 and bad.json()["error"]["code"] == "CURRENT_PASSWORD_INVALID"
+    changed = client.post("/api/member/change-password", headers={"Origin":"http://testserver"}, json={"current_password":"LongSecurePassword_123","new_password":"AnotherSecurePassword_456"})
+    assert changed.status_code == 200
+    assert client.get("/api/auth/session").json()["data"]["authenticated"] is False
+    assert client.post("/api/auth/login", json={"email":"changepw@example.com","password":"LongSecurePassword_123"}).status_code == 401
+    assert client.post("/api/auth/login", json={"email":"changepw@example.com","password":"AnotherSecurePassword_456"}).status_code == 200
