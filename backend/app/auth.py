@@ -454,7 +454,8 @@ def admin_smtp_test(request: Request, db: Session=Depends(get_db)):
     except Exception as exc:
         db.add(AuditEvent(id=str(uuid4()),actor=os.getenv("ADMIN_EMAIL","admin"),action="smtp.test_failed",target="smtp",details=json.dumps({"error_type":type(exc).__name__}),created_at=now())); db.commit()
         raise HTTPException(502,detail={"code":"SMTP_TEST_FAILED","message":"Pengiriman tes gagal. Periksa konfigurasi Gmail/App Password."})
-\n@router.get("/api/admin/audit")
+
+@router.get("/api/admin/audit")
 def admin_audit(request: Request, db: Session=Depends(get_db), limit: int=100, offset: int=0):
     require_admin(db,request); limit=max(1,min(limit,100)); offset=max(0,offset)
     rows=db.scalars(select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(limit).offset(offset)).all()
