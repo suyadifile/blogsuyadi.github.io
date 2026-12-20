@@ -5,7 +5,7 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 ## Frontend routes
 - `/` or `index.html`: public landing page and service catalog placeholder
 - `member.html`: member dashboard, account list, trial/order request, billing/deposit, login/register/recovery
-- `admin.html`: admin dashboard, members, VPN account lifecycle, servers/nodes, jobs, transactions, catalog, website/system settings, audit\n- `admin-login.html`: static admin login + conditional MFA challenge UI preview\n- `assets/session-ui.js`: API-backed session status and logout UI on member/admin panel pages
+- `admin.html`: admin dashboard, members, VPN account lifecycle, servers/nodes, jobs, transactions, catalog, website/system settings, audit\n- `admin-login.html`: static admin email/password login preview (no MFA)\n- `assets/session-ui.js`: API-backed session status and logout UI on member/admin panel pages
 
 ## Current behavior
 - Static responsive HTML/CSS/JS.
@@ -20,7 +20,7 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 2. Configure a single API base URL in a non-secret frontend config (for example `assets/config.js`) only when the backend endpoint is finalized. Public URLs are not secrets.
 3. Use HTTPS and strict CORS allowlisting for the public site origin.
 4. Use backend-managed secure sessions (prefer HttpOnly, Secure, SameSite cookies) or a documented token approach; never store admin secrets or payment gateway keys in localStorage or source code.
-5. Admin API must enforce authentication, role permissions, step-up/MFA for sensitive operations, rate limiting, and audit events server-side. Hiding buttons in frontend is not access control.
+5. Admin API must enforce authentication, role permissions, rate limiting/temporary lockout, CSRF/origin protection, and audit events server-side. Admin login uses standard email/password; MFA, WebAuthn, OTP step-up are explicitly out of scope. Hiding buttons in frontend is not access control.
 6. Validate all inputs server-side. Treat frontend validation as usability only.
 7. Never report a payment as successful based only on browser redirect or user upload. Verify gateway/webhook server-side.
 8. Provisioning actions should be asynchronous jobs with idempotency, status tracking, safe retries, and audit trail.
@@ -31,7 +31,7 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 - `GET /api/public/catalog`: active packages and public service terms
 - `POST /api/auth/register`: registration request
 - `POST /api/auth/verify-email`: email OTP/verification
-- `POST /api/auth/login`: create member authenticated session\n- `GET /api/auth/session`: return current member session status and safe display identity\n- `POST /api/auth/logout`: invalidate member session server-side\n- `POST /api/admin/auth/login`: administrator login; return MFA challenge when policy requires\n- `GET /api/admin/auth/session`: return current admin session status and safe identity\n- `POST /api/admin/auth/logout`: invalidate admin session server-side\n- `POST /api/admin/auth/verify`: validate admin MFA challenge and establish secure session
+- `POST /api/auth/login`: create member authenticated session\n- `GET /api/auth/session`: return current member session status and safe display identity\n- `POST /api/auth/logout`: invalidate member session server-side\n- `POST /api/admin/auth/login`: administrator login with standard email/password (no MFA); create backend-managed session\n- `GET /api/admin/auth/session`: return current admin session status and safe identity\n- `POST /api/admin/auth/logout`: invalidate admin session server-side\n- `POST /api/admin/auth/verify`: not used; admin login does not require MFA
 - `POST /api/auth/recovery`: password recovery request
 - `GET /api/member/profile`: authenticated member profile (frontend accepts direct object or `data` wrapper; display fields: `display_name`/`name`, `email`, `status`, `created_at`)
 - `GET /api/member/accounts`: own VPN accounts (direct array or `data` wrapper with `items`/`accounts`; fields `username`/`account_name`/`name`, `server_name`/`server`, `status`, `expires_at`)
@@ -58,7 +58,7 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 - JSON request/response format and error envelope
 - Pagination, filtering, sorting, and date/time format (UTC ISO 8601)
 - Stable resource IDs and idempotency keys for order/payment/provisioning actions
-- Session expiry, logout, CSRF protections, OTP/MFA flow, and admin roles
+- Session expiry, logout, CSRF protections, member email-verification/recovery token flow, and admin roles (no admin MFA)
 - Account expiry semantics and Xray delete confirmation/retry behavior
 - Package attributes and pricing are supplied by backend catalog, not frontend assumptions
 
