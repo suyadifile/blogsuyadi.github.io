@@ -5,7 +5,7 @@ Branch: `work/pionperkasa-production-readiness`
 
 ## Verified repository state
 
-- Public website and member/admin HTML panel scaffolds are present.
+- Public homepage has been replaced with a responsive branded PionPerkasa VPN landing page (hero, feature overview, backend-fed catalog state, how-it-works, FAQ and member portal CTAs). Final legal/service terms, support channels, and real package/pricing catalog remain awaiting owner decisions.
 - Frontend API adapter supports JSON requests, timeout/error handling, credentialed requests, no-store caching, and redirect rejection.
 - Member private sections are hidden by default and shown only after the frontend session UI receives a positive backend session check. This is a UI privacy gate, not an authorization boundary.
 - Admin/member flows can make selected API GET/POST calls when a public API origin is configured; backend enforcement remains mandatory.
