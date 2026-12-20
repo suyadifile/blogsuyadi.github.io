@@ -116,3 +116,22 @@ def test_admin_settings_are_protected_and_audited(client,monkeypatch):
     secret=client.put("/api/admin/settings",json={"key":"payment_api_key","value":"test-secret-value"},headers=headers)
     assert secret.status_code==503
     assert secret.json()["error"]["code"]=="SECRET_STORE_NOT_CONFIGURED"
+
+def test_catalog_and_member_orders_are_protected(client):
+    assert client.get("/api/admin/catalog").status_code==401
+    assert client.get("/api/member/orders").status_code==401
+
+def test_admin_can_publish_package_to_public_catalog(client,monkeypatch):
+    from argon2 import PasswordHasher
+    monkeypatch.setenv("ADMIN_EMAIL","root@example.com")
+    monkeypatch.setenv("ADMIN_PASSWORD_HASH",PasswordHasher().hash("strong-test-admin-password"))
+    login=client.post("/api/admin/auth/login",json={"email":"root@example.com","password":"strong-test-admin-password"})
+    assert login.status_code==200
+    csrf=client.get("/api/admin/auth/session").json()["data"]["csrf_token"]
+    headers={"X-CSRF-Token":csrf,"Origin":"https://pionperkasa.my.id"}
+    created=client.post("/api/admin/catalog",json={"name":"Test Package","description":"Test catalog item","price_amount":125000,"currency":"IDR","active":True},headers=headers)
+    assert created.status_code==200
+    catalog=client.get("/api/public/catalog")
+    assert catalog.status_code==200
+    assert catalog.json()["data"][0]["name"]=="Test Package"
+    assert catalog.json()["data"][0]["price_label"]=="IDR 125.000"
