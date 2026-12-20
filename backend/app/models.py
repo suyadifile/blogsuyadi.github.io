@@ -83,3 +83,30 @@ class AuditEvent(Base):
     target: Mapped[str] = mapped_column(String(160), nullable=False)
     details: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+class CatalogPackage(Base):
+    __tablename__ = "catalog_packages"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    price_amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="IDR")
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+class MemberOrder(Base):
+    __tablename__ = "member_orders"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    member_id: Mapped[str] = mapped_column(ForeignKey("members.id", ondelete="CASCADE"), index=True)
+    package_id: Mapped[str] = mapped_column(ForeignKey("catalog_packages.id"), index=True)
+    order_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending_review", index=True)
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    package_name_snapshot: Mapped[str] = mapped_column(String(80), nullable=False)
+    price_amount_snapshot: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency_snapshot: Mapped[str] = mapped_column(String(3), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
