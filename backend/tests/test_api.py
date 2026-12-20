@@ -360,3 +360,40 @@ def test_saved_smtp_secret_failure_does_not_fallback_to_environment(client,monke
     assert register.status_code==503
     assert register.json()["error"]["code"]=="SMTP_SECRET_UNAVAILABLE"
     assert sent==[]
+
+
+def test_wallet_order_payment_debits_once_and_does_not_claim_provisioning(client,monkeypatch):
+    from argon2 import PasswordHasher
+    from app.models import WalletLedger, Member
+    from app.auth import now
+    sent=[]
+    monkeypatch.setenv("SMTP_HOST","smtp.test.invalid"); monkeypatch.setenv("SMTP_FROM","noreply@pionperkasa.test")
+    monkeypatch.setattr("app.auth.send_mail",lambda to,subject,body,db=None:sent.append(body))
+    monkeypatch.setenv("ADMIN_EMAIL","root@example.com"); monkeypatch.setenv("ADMIN_PASSWORD_HASH",PasswordHasher().hash("strong-test-admin-password"))
+    admin=TestClient(app,base_url="https://testserver")
+    assert admin.post("/api/admin/auth/login",json={"email":"root@example.com","password":"strong-test-admin-password"},headers=csrf_headers(admin,"/api/admin/auth/session")).status_code==200
+    ah={"X-CSRF-Token":csrf_headers(admin,"/api/admin/auth/session")["X-CSRF-Token"],"Origin":"https://pionperkasa.my.id"}
+    package=admin.post("/api/admin/catalog",json={"name":"Wallet Pay Test","description":"test","price_amount":50000,"currency":"IDR","active":True},headers=ah)
+    assert package.status_code==200
+    assert client.post("/api/auth/register",json={"display_name":"Wallet Pay","email":"wallet-pay@example.com","password":"very-strong-wallet-password"}).status_code==200
+    token=sent[0].split("#verify_token=")[1].split()[0]
+    assert client.post("/api/auth/verify-email",json={"token":token}).status_code==200
+    assert client.post("/api/auth/login",json={"email":"wallet-pay@example.com","password":"very-strong-wallet-password"},headers=csrf_headers(client,"/api/auth/session")).status_code==200
+    mh={"X-CSRF-Token":csrf_headers(client,"/api/auth/session")["X-CSRF-Token"],"Origin":"https://pionperkasa.my.id"}
+    order=client.post("/api/member/orders",json={"package_id":package.json()["data"]["id"],"order_type":"purchase","note":""},headers=mh)
+    oid=order.json()["data"]["request_id"]
+    assert admin.put("/api/admin/orders/"+oid,json={"status":"awaiting_payment"},headers=ah).status_code==200
+    assert client.post("/api/member/orders/"+oid+"/wallet-pay",headers=mh).status_code==409
+    db=next(app.dependency_overrides[get_db]())
+    member=db.query(Member).filter_by(email_normalized="wallet-pay@example.com").one()
+    db.add(WalletLedger(id="test-wallet-credit-0001",member_id=member.id,amount_delta=75000,currency="IDR",kind="test_credit",reference="wallet-pay-fixture",created_at=now()))
+    db.commit(); db.close()
+    paid=client.post("/api/member/orders/"+oid+"/wallet-pay",headers=mh)
+    assert paid.status_code==200 and paid.json()["data"]["paid"] is True
+    assert paid.json()["data"]["provisioning_status"]=="not_integrated"
+    repeated=client.post("/api/member/orders/"+oid+"/wallet-pay",headers=mh)
+    assert repeated.status_code==200 and repeated.json()["data"]["duplicate"] is True
+    wallet=client.get("/api/member/wallet").json()["data"]
+    assert wallet["balance"]==25000
+    assert len([x for x in wallet["entries"] if x["kind"]=="order_wallet_debit" and x["reference"]==oid])==1
+    admin.close()
