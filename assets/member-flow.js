@@ -18,12 +18,12 @@ function renderAccounts(p){const tb=$("member-accounts-body");if(!tb)return;cons
 function renderTransactions(p){const h=$("member-transactions");if(!h)return;const items=listOf(p,["items","transactions"]);renderTransactionSummary(items);if(!items.length){h.textContent="Tidak ada transaksi atau data belum tersedia.";return;}const wrap=document.createElement("div");wrap.className="table-wrap";const t=document.createElement("table"),head=document.createElement("thead"),r=document.createElement("tr");["ID","Tanggal","Jenis","Nominal","Status"].forEach(v=>{const th=document.createElement("th");th.textContent=v;r.appendChild(th);});head.appendChild(r);t.appendChild(head);const tb=document.createElement("tbody");items.forEach(x=>{const r=document.createElement("tr");r.append(cell(x.id),cell(x.created_at??x.date),cell(x.type??x.description),cell(x.amount_label??x.amount),cell(x.status));tb.appendChild(r);});t.appendChild(tb);wrap.appendChild(t);h.replaceChildren(wrap);}
 async function load(path,target,render,label){state(target,"loading","Memuat "+label+" dari backend…");try{render(await api.get(path));state(target,"success",label+" berhasil dimuat.");}catch(e){state(target,"error",ui.formatError(e));}}
 if(api.isConfigured()){load(routes.catalog,"#catalog-state",renderCatalog,"katalog");}else state("#catalog-state","idle","API belum dikonfigurasi — mode preview, tidak ada request.");
-const query=new URLSearchParams(window.location.search);
-const verifyToken=query.get("verify_token");
+const query=new URLSearchParams(window.location.search); const hashQuery=new URLSearchParams(window.location.hash.slice(1));
+const verifyToken=query.get("verify_token")||hashQuery.get("verify_token");
 if(verifyToken&&api.isConfigured()){
  api.post("/api/auth/verify-email",{token:verifyToken}).then(r=>state("#profile-state","success",dataOf(r).message||"Email berhasil diverifikasi. Silakan login.")).catch(e=>state("#profile-state","error",ui.formatError(e)));
 }
-const resetToken=query.get("reset_token");
+const resetToken=query.get("reset_token")||hashQuery.get("reset_token");
 if(resetToken){
  const recovery=$("recovery"),oldForm=$("recovery-form");
  if(recovery&&oldForm){
