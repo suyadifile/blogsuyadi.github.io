@@ -45,19 +45,26 @@ def run_one(session_factory: sessionmaker, adapter: VPNProvisioningAdapter | Non
             .values(status="failed", last_error="worker_lease_expired_max_attempts", completed_at=utcnow(), updated_at=utcnow())
         )
         db.commit()
-        job = db.scalar(select(ProvisioningJob).where(ProvisioningJob.status == "queued").order_by(ProvisioningJob.created_at).limit(1))
-        if not job:
-            return {"status": "queue_empty", "processed": False}
-        claimed = db.execute(
-            update(ProvisioningJob)
-            .where(ProvisioningJob.id == job.id, ProvisioningJob.status == "queued")
-            .values(status="processing", attempts=ProvisioningJob.attempts + 1, started_at=utcnow(), updated_at=utcnow())
+        # Claim the oldest queued job in one database-side UPDATE. The status
+        # predicate and scalar subquery are evaluated by the database, so two
+        # worker processes cannot both claim the same queued row.
+        next_job_id = (
+            select(ProvisioningJob.id)
+            .where(ProvisioningJob.status == "queued")
+            .order_by(ProvisioningJob.created_at, ProvisioningJob.id)
+            .limit(1)
+            .scalar_subquery()
         )
-        if claimed.rowcount != 1:
-            db.rollback()
-            return {"status": "claim_lost", "processed": False}
+        claimed_id = db.scalar(
+            update(ProvisioningJob)
+            .where(ProvisioningJob.id == next_job_id, ProvisioningJob.status == "queued")
+            .values(status="processing", attempts=ProvisioningJob.attempts + 1, started_at=utcnow(), updated_at=utcnow())
+            .returning(ProvisioningJob.id)
+        )
         db.commit()
-        job_id = job.id
+        if not claimed_id:
+            return {"status": "queue_empty", "processed": False}
+        job_id = claimed_id
 
     with session_factory() as db:
         job = db.get(ProvisioningJob, job_id)
