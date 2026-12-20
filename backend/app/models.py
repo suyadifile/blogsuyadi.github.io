@@ -56,6 +56,7 @@ class MemberToken(Base):
 
 
 Index("ix_member_tokens_purpose_expiry", MemberToken.purpose, MemberToken.expires_at)
+Index("ix_member_orders_member_id_idempotency", MemberOrder.member_id, MemberOrder.idempotency_key_digest, unique=True)
 
 
 class AdminUser(Base):
@@ -133,6 +134,8 @@ class MemberOrder(Base):
     order_number: Mapped[str] = mapped_column(String(40), unique=True, index=True)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    product_snapshot_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    idempotency_key_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="pending_payment", index=True)
     payment_reference: Mapped[str | None] = mapped_column(String(160), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
