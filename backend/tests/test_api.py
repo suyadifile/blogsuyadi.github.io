@@ -159,3 +159,12 @@ def test_untrusted_browser_origin_is_rejected_for_mutations():
 
 def test_unknown_api_fails_closed():
     assert client.get("/api/member/wallet").status_code == 501
+
+
+def test_authenticated_cookie_mutation_requires_origin():
+    client.cookies.clear()
+    client.cookies.set("pp_member_session", "dummy-session-token")
+    response = client.post("/api/auth/logout")
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "ORIGIN_REQUIRED"
+    client.cookies.clear()
