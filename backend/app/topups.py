@@ -61,10 +61,3 @@ def review_topup(topup_id:str,data:ReviewInput,request:Request,db:Session=Depend
     db.commit()
     return {"data":{"id":row.id,"status":row.status,"credited_amount":row.amount if row.status=="approved" else 0,"message":"Top-up disetujui dan saldo dikreditkan." if row.status=="approved" else "Top-up ditolak."}}
 
-@router.get("/api/member/wallet")
-def wallet(request:Request,db:Session=Depends(get_db)):
-    member=require_member(db,request)
-    rows=db.scalars(select(WalletLedger).where(WalletLedger.member_id==member.id).order_by(WalletLedger.created_at.desc()).limit(100)).all()
-    all_rows=db.scalars(select(WalletLedger).where(WalletLedger.member_id==member.id)).all()
-    balance=sum(r.amount_delta for r in all_rows)
-    return {"data":{"balance":balance,"currency":"IDR","entries":[{"id":r.id,"amount_delta":r.amount_delta,"currency":r.currency,"kind":r.kind,"reference":r.reference,"created_at":r.created_at.isoformat()} for r in rows]}}
