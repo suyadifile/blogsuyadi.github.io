@@ -56,6 +56,7 @@ class MemberToken(Base):
 
 
 Index("ix_member_tokens_purpose_expiry", MemberToken.purpose, MemberToken.expires_at)
+Index("uq_wallet_ledger_kind_reference", WalletLedger.kind, WalletLedger.reference, unique=True)
 
 class AdminSession(Base):
     __tablename__ = "admin_sessions"
