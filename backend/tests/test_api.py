@@ -1,5 +1,5 @@
 import os
-os.environ.setdefault("DATABASE_URL", "sqlite:///./pytest-fallback.db")
+os.environ.setdefault("DATABASE_URL", "sqlite:///./pytest-shared.db/./pytest-fallback.db")
 
 from datetime import datetime, timezone
 from sqlalchemy import create_engine, select
@@ -14,7 +14,7 @@ settings.api_allowed_origins = "http://testserver"
 settings.session_cookie_secure = False
 settings.smtp_host = "smtp.test"
 settings.smtp_from_email = "noreply@example.test"
-engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
+engine = create_engine("sqlite:///./pytest-shared.db", connect_args={"check_same_thread": False})
 TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 
