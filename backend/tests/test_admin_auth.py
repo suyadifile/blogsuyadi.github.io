@@ -1,5 +1,5 @@
 import os
-os.environ.setdefault("DATABASE_URL","sqlite:///./pytest-admin-fallback.db")
+os.environ.setdefault("DATABASE_URL","sqlite:///./pytest-shared.db/./pytest-admin-fallback.db")
 
 from datetime import datetime,timezone
 from sqlalchemy import create_engine
@@ -16,7 +16,7 @@ settings.api_allowed_origins = "http://testserver"
 from app import admin_auth
 from app.admin_auth import hasher as admin_hasher
 
-engine=create_engine("sqlite://",connect_args={"check_same_thread":False})
+engine=create_engine("sqlite:///./pytest-shared.db",connect_args={"check_same_thread":False})
 TestingSessionLocal=sessionmaker(bind=engine,autoflush=False,autocommit=False)
 def override_db():
     db=TestingSessionLocal()
