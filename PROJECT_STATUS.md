@@ -65,8 +65,8 @@ Branch: `work/pionperkasa-production-readiness`
 - Acceptance: isolated test-node E2E, failed operation retry safety, duplicate jobs harmless, expired account deletion behavior explicitly approved and tested.
 
 ### 7. System settings and plugin extensibility
-- Admin-configurable logo/favicon, public/member wording, announcements, safe non-secret settings, payment-provider configuration metadata, Cloudflare/SSL status/config workflow, and cache cleanup.
-- Secret fields must be handled by backend secret management and masked on read; actions require role, confirmation, and audit.
+- Partial: persisted site name/logo/favicon URL, hero/member copy, announcement, payment provider, SSL mode and Cloudflare zone/token settings. Payment and Cloudflare tokens use Fernet encryption and are write-only/masked. Setting changes create audit events; public homepage loads safe copy/announcement settings.
+- Remaining: apply Cloudflare SSL/DNS changes via approved API integration, cache cleanup action, plugin registry/runner, frontend member copy application, full settings validation and operational testing.
 - Acceptance: persisted settings, permission tests, secrets never returned in API responses or committed.
 
 ### 8. Operations and release
