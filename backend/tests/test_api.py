@@ -21,7 +21,7 @@ def client(monkeypatch):
     monkeypatch.delenv("ADMIN_PASSWORD_HASH",raising=False)
     monkeypatch.delenv("SMTP_HOST",raising=False)
     monkeypatch.delenv("SMTP_FROM",raising=False)
-    with TestClient(app) as test_client: yield test_client
+    with TestClient(app,base_url="https://testserver") as test_client: yield test_client
     app.dependency_overrides.clear()
     Base.metadata.drop_all(engine)
     engine.dispose()
@@ -90,3 +90,29 @@ def test_admin_member_list_requires_admin_session(client):
     response=client.get("/api/admin/members")
     assert response.status_code==401
     assert response.json()["error"]["code"]=="ADMIN_AUTH_REQUIRED"
+
+def test_public_settings_are_safe_and_available(client):
+    response=client.get("/api/public/settings")
+    assert response.status_code==200
+    assert response.json()["data"]=={}
+
+def test_admin_settings_are_protected_and_audited(client,monkeypatch):
+    from argon2 import PasswordHasher
+    monkeypatch.setenv("ADMIN_EMAIL","root@example.com")
+    monkeypatch.setenv("ADMIN_PASSWORD_HASH",PasswordHasher().hash("strong-test-admin-password"))
+    login=client.post("/api/admin/auth/login",json={"email":"root@example.com","password":"strong-test-admin-password"})
+    assert login.status_code==200
+    session=client.get("/api/admin/auth/session")
+    csrf=session.json()["data"]["csrf_token"]
+    headers={"X-CSRF-Token":csrf,"Origin":"https://pionperkasa.my.id"}
+    saved=client.put("/api/admin/settings",json={"key":"site_name","value":"PionPerkasa VPN"},headers=headers)
+    assert saved.status_code==200
+    settings=client.get("/api/admin/settings")
+    site=next(item for item in settings.json()["data"] if item["key"]=="site_name")
+    assert site["value"]=="PionPerkasa VPN"
+    audit=client.get("/api/admin/audit")
+    assert audit.status_code==200
+    assert len(audit.json()["data"])==1
+    secret=client.put("/api/admin/settings",json={"key":"payment_api_key","value":"test-secret-value"},headers=headers)
+    assert secret.status_code==503
+    assert secret.json()["error"]["code"]=="SECRET_STORE_NOT_CONFIGURED"
