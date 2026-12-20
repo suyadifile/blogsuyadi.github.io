@@ -1,7 +1,6 @@
 """Authentication endpoints: members and admin, with server-side sessions and CSRF."""
 from __future__ import annotations
-import hashlib, hmac, secrets, smtplib, os, re, time, json
-from collections import defaultdict, deque
+import hashlib, hmac, secrets, smtplib, os, json
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from uuid import uuid4
@@ -13,7 +12,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
 from cryptography.fernet import Fernet
 from .database import get_db
-from .models import Member, MemberSession, MemberToken, AdminSession, SystemSetting, AuditEvent, CatalogPackage, MemberOrder
+from .models import Member, MemberSession, MemberToken, AdminSession, SystemSetting, AuditEvent, CatalogPackage, MemberOrder, LoginThrottle
 
 router = APIRouter()
 hasher = PasswordHasher()
@@ -23,19 +22,26 @@ CSRF_COOKIE = "pp_csrf"
 SESSION_HOURS = int(os.getenv("SESSION_HOURS", "12"))
 TOKEN_MINUTES = int(os.getenv("VERIFY_TOKEN_MINUTES", "30"))
 PASSWORD_MIN = 12
-_LOGIN_ATTEMPTS = defaultdict(deque)
-_RATE_WINDOW = 900
-_RATE_MAX = 10
-def throttle(request: Request, email: str):
-    key=(request.client.host if request.client else 'unknown')+'|'+email.lower().strip()
-    events=_LOGIN_ATTEMPTS[key]; current=time.monotonic()
-    while events and current-events[0]>_RATE_WINDOW: events.popleft()
-    if len(events)>=_RATE_MAX:
-        raise HTTPException(429,detail={'code':'LOGIN_RATE_LIMIT','message':'Terlalu banyak percobaan login. Coba lagi setelah 15 menit.'})
-    events.append(current)
-def clear_throttle(request: Request, email: str):
-    key=(request.client.host if request.client else 'unknown')+'|'+email.lower().strip()
-    _LOGIN_ATTEMPTS.pop(key,None)
+def throttle(db: Session, request: Request, email: str):
+    ip=request.client.host if request.client else "unknown"
+    key_hash=digest(ip+"|"+email.lower().strip())
+    row=db.get(LoginThrottle,key_hash); current=now()
+    if row and row.blocked_until and row.blocked_until>current:
+        raise HTTPException(429,detail={"code":"LOGIN_RATE_LIMIT","message":"Terlalu banyak percobaan login. Coba lagi setelah 15 menit."})
+    if not row:
+        row=LoginThrottle(key_hash=key_hash,attempts=1,window_started_at=current,blocked_until=None); db.add(row); db.commit(); return
+    if current-row.window_started_at>timedelta(minutes=15):
+        row.attempts=1; row.window_started_at=current; row.blocked_until=None; db.commit(); return
+    if row.attempts>=10:
+        row.blocked_until=current+timedelta(minutes=15); db.commit()
+        raise HTTPException(429,detail={"code":"LOGIN_RATE_LIMIT","message":"Terlalu banyak percobaan login. Coba lagi setelah 15 menit."})
+    row.attempts+=1; db.commit()
+
+def clear_throttle(db: Session, request: Request, email: str):
+    ip=request.client.host if request.client else "unknown"
+    key_hash=digest(ip+"|"+email.lower().strip())
+    row=db.get(LoginThrottle,key_hash)
+    if row: db.delete(row); db.commit()
 
 class RegisterInput(BaseModel):
     display_name: str = Field(min_length=2, max_length=120)
@@ -166,7 +172,7 @@ def verify_email(data: TokenInput, db: Session=Depends(get_db)):
 
 @router.post("/api/auth/login")
 def login(data: LoginInput, request: Request, response: Response, db: Session=Depends(get_db)):
-    throttle(request,str(data.email))
+    throttle(db,request,str(data.email))
     member=db.scalar(select(Member).where(Member.email_normalized==data.email.lower().strip()))
     try:
         valid=bool(member and hasher.verify(member.password_hash,data.password))
@@ -174,7 +180,7 @@ def login(data: LoginInput, request: Request, response: Response, db: Session=De
     if not valid or member.status!="active":
         raise HTTPException(401,detail={"code":"LOGIN_FAILED","message":"Email/password salah atau akun belum diverifikasi."})
     if hasher.check_needs_rehash(member.password_hash): member.password_hash=hasher.hash(data.password); db.commit()
-    clear_throttle(request,str(data.email))
+    clear_throttle(db,request,str(data.email))
     new_session(db,member,request,response)
     return {"data":{"authenticated":True,"display_name":member.display_name,"email":member.email_normalized,"role":"member"}}
 
