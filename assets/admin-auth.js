@@ -22,6 +22,7 @@
     ui.setBusy(button, true, "Memeriksa…");
     ui.showState(status, "loading", "Mengirim login ke backend HTTPS…");
     try {
+      await api.get("/api/admin/auth/session");
       await api.post("/api/admin/auth/login", data(form));
       const session = await api.get("/api/admin/auth/session");
       const d = session && session.data && typeof session.data === "object" ? session.data : session;
