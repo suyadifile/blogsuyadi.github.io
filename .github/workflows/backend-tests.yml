@@ -35,6 +35,8 @@ jobs:
         run: for file in ../assets/*.js ../js/*.js; do node --check "$file"; done
       - name: Check inline JavaScript in HTML
         run: python ../scripts/check_inline_js.py
+      - name: Build backend Docker image
+        run: docker build --pull -t pionperkasa-api:ci ./backend
       - name: Run API tests
         env:
           PYTHONPATH: .
