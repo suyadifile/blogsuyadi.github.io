@@ -12,7 +12,7 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 ## Current behavior
 - Static responsive HTML/CSS/JS.
 - Member/admin tables are empty states, not fabricated live records.
-- Demo forms display frontend notices and do not submit data.
+- Member registration/login/recovery/order/deposit forms attempt API requests only when `API_BASE_URL` is configured; otherwise they remain preview-only. Backend authentication routes now exist, while commerce and account-data APIs remain unimplemented.
 - Package prices and business rules are not hardcoded as actual products.
 - Admin preview is not protected by authentication and must not be treated as a production admin console. `admin-login.html` is only an auth UX scaffold; it does not secure `admin.html` or establish a trusted session by itself.
 - UI assets shared by panels: `assets/panel.css`, `assets/panel.js`.
@@ -22,17 +22,17 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 2. Configure a single API base URL in a non-secret frontend config (for example `assets/config.js`) only when the backend endpoint is finalized. Public URLs are not secrets.
 3. Use HTTPS and strict CORS allowlisting for the public site origin.
 4. Use backend-managed secure sessions (prefer HttpOnly, Secure, SameSite cookies) or a documented token approach; never store admin secrets or payment gateway keys in localStorage or source code.
-5. Admin API must enforce authentication, role permissions, rate limiting/temporary lockout, CSRF/origin protection, and audit events server-side. Admin login uses standard email/password; MFA, WebAuthn, OTP step-up are explicitly out of scope. Hiding buttons in frontend is not access control.
+5. Admin login is standard email/password with no MFA. Backend currently verifies one environment-configured admin and stores session records; admin resource endpoints, role hierarchy, durable/shared rate limiting, and audit trail are still pending. Hiding buttons in frontend is not access control.
 6. Validate all inputs server-side. Treat frontend validation as usability only.
 7. Never report a payment as successful based only on browser redirect or user upload. Verify gateway/webhook server-side.
 8. Provisioning actions should be asynchronous jobs with idempotency, status tracking, safe retries, and audit trail.
 9. Only show a member their own accounts and configuration. Avoid logging credentials/config URIs in browser console or analytics.
 10. Serve QR/config details only after authenticated API authorization; support revoke/rotate if backend policy allows.
 
-## API adapter foundation (implemented, backend still absent)
+## API adapter and authentication (partial implementation)
 - `assets/config.js` exposes a public `API_BASE_URL` placeholder and request timeout. Keep it empty until the real HTTPS API origin is finalized. It must contain no secrets.
 - `assets/api.js` provides `window.PionPerkasaApi` (`get`, `post`, `put`, `delete`, generic `request`) with JSON handling, timeout, structured errors, `credentials: include`, no-store cache, and redirect rejection.
-- The adapter is transport plumbing only: it does not implement login, OTP, CSRF strategy, permissions, payment verification, or VPN provisioning. No page is wired to it yet, so existing preview behavior remains unchanged.
+- The adapter provides transport/error handling and stores a CSRF token in page memory when a backend session response returns it. It does not implement authorization, payment verification, or VPN provisioning. Member and admin login UI now call the auth routes when API origin is configured.
 - Before enabling it, backend must define cookie/session and CSRF protections, CORS for `https://pionperkasa.my.id`, and a finalized API origin. Test on staging first.
 
 ## Suggested API resource contract (draft, not implemented)
@@ -45,8 +45,8 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 - `POST /api/admin/auth/login`: administrator login with standard email/password (no MFA); create backend-managed session
 - `GET /api/admin/auth/session`: return current admin session status and safe identity
 - `POST /api/admin/auth/logout`: invalidate admin session server-side
-- `POST /api/admin/auth/verify`: not used; admin login does not require MFA
-- `POST /api/auth/recovery`: password recovery request
+- Admin login does not use an MFA verification endpoint
+- `POST /api/auth/recovery`: password recovery request (generic response)\n- `POST /api/auth/reset-password`: consume one-time reset token and revoke existing member sessions
 - `GET /api/member/profile`: authenticated member profile (frontend accepts direct object or `data` wrapper; display fields: `display_name`/`name`, `email`, `status`, `created_at`)
 - `GET /api/member/accounts`: own VPN accounts (direct array or `data` wrapper with `items`/`accounts`; fields `username`/`account_name`/`name`, `server_name`/`server`, `status`, `expires_at`)
 - `GET /api/member/orders`: own order history/status (direct array or `data` wrapper with `items`/`orders`)
@@ -85,7 +85,7 @@ Git commits confirm files were written to the repository. They do not alone prov
 - Recommended success envelope: `{ data: resource, meta: {} }`; list endpoints should return `data` as an array. Existing member renderers tolerate direct payloads and limited `data`/`items` wrappers for compatibility.
 - Recommended error envelope: `{ error: { code: "VALIDATION_ERROR", message: "Readable message", details: {} } }`. The adapter also reads a top-level `message` or a string/object `error` when available.
 - HTTP status guidance: 401 unauthenticated, 403 forbidden, 404 route/resource missing, 409 state conflict, 422 validation, 429 rate limited, 5xx backend failure.
-- `assets/api.js` now rejects malformed JSON and empty non-204 responses, and marks timeout/network/invalid-payload failures with structured codes. This is frontend transport validation, not proof that the backend response is semantically correct.
+- `assets/api.js` rejects malformed JSON and empty non-204 responses, marks timeout/network/invalid-payload failures with structured codes, and sends the in-memory CSRF token on body requests. This is frontend transport validation, not proof that backend authorization is complete.
 - `assets/api-ui.js` maps common HTTP statuses to consistent user-facing messages. Backend must still enforce authorization, validation, idempotency, payment confirmation, and ownership checks.
 
 
