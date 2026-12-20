@@ -81,7 +81,7 @@ def member_order_provisioning(order_id: str, request: Request, db: Session=Depen
     job=db.scalar(select(ProvisioningJob).where(ProvisioningJob.order_id==order.id))
     if not job:
         return {"data":{"order_id":order.id,"status":"not_queued","message":"Belum ada job provisioning untuk order ini."}}
-    return {"data":{"order_id":order.id,"job_id":job.id,"status":job.status,"attempts":job.attempts,"last_error":job.last_error,"created_at":job.created_at.isoformat(),"updated_at":job.updated_at.isoformat(),"completed_at":job.completed_at.isoformat() if job.completed_at else None}}
+    return {"data":{"order_id":order.id,"job_id":job.id,"status":job.status,"attempts":job.attempts,"last_error":job.last_error,"created_at":job.created_at.isoformat(),"updated_at":job.updated_at.isoformat(),"completed_at":job.completed_at.isoformat() if job.completed_at else None,"external_account_id":job.external_account_id,"provisioned_expires_at":job.provisioned_expires_at}}
 
 @router.get("/api/admin/provisioning/jobs")
 def admin_provisioning_jobs(request: Request, db: Session=Depends(get_db)):
