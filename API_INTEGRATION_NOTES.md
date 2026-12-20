@@ -46,7 +46,8 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 - `GET /api/admin/auth/session`: return current admin session status and safe identity
 - `POST /api/admin/auth/logout`: invalidate admin session server-side
 - Admin login does not use an MFA verification endpoint
-- `POST /api/auth/recovery`: password recovery request (generic response)\n- `POST /api/auth/reset-password`: consume one-time reset token and revoke existing member sessions
+- `POST /api/auth/recovery`: password recovery request (generic response)
+- `POST /api/auth/reset-password`: consume one-time reset token and revoke existing member sessions
 - `GET /api/member/profile`: authenticated member profile (frontend accepts direct object or `data` wrapper; display fields: `display_name`/`name`, `email`, `status`, `created_at`)
 - `GET /api/member/accounts`: own VPN accounts (direct array or `data` wrapper with `items`/`accounts`; fields `username`/`account_name`/`name`, `server_name`/`server`, `status`, `expires_at`)
 - `GET /api/member/orders`: own order history/status (direct array or `data` wrapper with `items`/`orders`)
