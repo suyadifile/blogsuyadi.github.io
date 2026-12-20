@@ -6,6 +6,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from .database import get_db
 from .models import MemberOrder, PaymentIntent, PaymentEvent, WalletLedger
@@ -69,7 +70,18 @@ async def payment_webhook(provider: str, request: Request, db: Session=Depends(g
             intent.status="paid"; intent.paid_at=now(); order=db.get(MemberOrder,intent.order_id); order.status="paid"
             db.add(WalletLedger(id=str(uuid4()),member_id=intent.member_id,amount_delta=intent.amount,currency=intent.currency,kind="payment_credit",reference=intent.id,created_at=now()))
     elif status in ("failed","expired","cancelled") and intent.status=="pending": intent.status=status
-    db.commit(); return {"data":{"accepted":True,"duplicate":False,"payment_status":intent.status}}
+    try:
+        db.commit()
+    except IntegrityError:
+        # The provider/event unique index is the final arbiter when identical
+        # webhooks race. The losing transaction must roll back before checking
+        # the winner; otherwise it can surface as a 500 instead of idempotency.
+        db.rollback()
+        duplicate=db.scalar(select(PaymentEvent).where(PaymentEvent.provider==provider,PaymentEvent.event_id==event_id))
+        if duplicate:
+            return {"data":{"accepted":True,"duplicate":True}}
+        raise
+    return {"data":{"accepted":True,"duplicate":False,"payment_status":intent.status}}
 
 @router.get("/api/admin/payments")
 def admin_payments(request: Request, db: Session=Depends(get_db)):
