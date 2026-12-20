@@ -242,3 +242,40 @@ def test_member_order_request_uses_active_catalog_and_is_owned(client,monkeypatc
     assert update.status_code==200
     assert client.get("/api/member/orders").json()["data"][0]["status"]=="awaiting_payment"
     admin.close()
+
+def test_admin_smtp_settings_are_protected_and_secret_is_masked(client,monkeypatch):
+    from argon2 import PasswordHasher
+    from cryptography.fernet import Fernet
+    from app.models import SystemSetting
+    monkeypatch.setenv("ADMIN_EMAIL","root@example.com")
+    monkeypatch.setenv("ADMIN_PASSWORD_HASH",PasswordHasher().hash("strong-test-admin-password"))
+    monkeypatch.setenv("SETTINGS_ENCRYPTION_KEY",Fernet.generate_key().decode())
+    login=client.post("/api/admin/auth/login",json={"email":"root@example.com","password":"strong-test-admin-password"},headers=csrf_headers(client,"/api/admin/auth/session"))
+    assert login.status_code==200
+    csrf=client.get("/api/admin/auth/session").json()["data"]["csrf_token"]
+    headers={"X-CSRF-Token":csrf,"Origin":"https://pionperkasa.my.id"}
+    denied=client.get("/api/admin/smtp")
+    assert denied.status_code==401
+    saved=client.put("/api/admin/smtp",json={"host":"smtp.gmail.com","port":587,"username":"sender@gmail.com","password":"test-app-password","sender_email":"sender@gmail.com","sender_name":"PionPerkasa VPN","security":"starttls"},headers=headers)
+    assert saved.status_code==200
+    loaded=client.get("/api/admin/smtp")
+    assert loaded.status_code==200
+    assert loaded.json()["data"]["password_configured"] is True
+    assert loaded.json()["data"]["password_masked"]=="••••••••"
+    assert "test-app-password" not in loaded.text
+    db=next(app.dependency_overrides[get_db]())
+    row=db.get(SystemSetting,"smtp_password")
+    assert row and row.is_secret and row.value!="test-app-password"
+    db.close()
+    audit=client.get("/api/admin/audit")
+    assert audit.status_code==200
+    assert any(x["action"]=="smtp.settings_saved" for x in audit.json()["data"])
+
+def test_admin_smtp_rejects_bad_port_security_pair(client,monkeypatch):
+    from argon2 import PasswordHasher
+    monkeypatch.setenv("ADMIN_EMAIL","root@example.com")
+    monkeypatch.setenv("ADMIN_PASSWORD_HASH",PasswordHasher().hash("strong-test-admin-password"))
+    client.post("/api/admin/auth/login",json={"email":"root@example.com","password":"strong-test-admin-password"},headers=csrf_headers(client,"/api/admin/auth/session"))
+    headers={"X-CSRF-Token":client.get("/api/admin/auth/session").json()["data"]["csrf_token"],"Origin":"https://pionperkasa.my.id"}
+    response=client.put("/api/admin/smtp",json={"host":"smtp.gmail.com","port":465,"username":"sender@gmail.com","password":"","sender_email":"sender@gmail.com","sender_name":"PionPerkasa VPN","security":"starttls"},headers=headers)
+    assert response.status_code==422
