@@ -175,7 +175,11 @@ def new_admin_session(db: Session, request: Request, response: Response):
 
 @router.post("/api/auth/register")
 def register(data: RegisterInput, db: Session=Depends(get_db)):
-    if not (os.getenv('SMTP_HOST') and os.getenv('SMTP_FROM')):
+    smtp_rows=db.scalars(select(SystemSetting).where(SystemSetting.key.in_(['smtp_host','smtp_from']))).all()
+    smtp_values={row.key:row.value for row in smtp_rows}
+    db_smtp_ready=bool(smtp_values.get('smtp_host') and smtp_values.get('smtp_from'))
+    env_smtp_ready=bool(os.getenv('SMTP_HOST') and os.getenv('SMTP_FROM'))
+    if not (db_smtp_ready or env_smtp_ready):
         raise HTTPException(503,detail={'code':'EMAIL_NOT_CONFIGURED','message':'Email verifikasi belum dikonfigurasi oleh administrator.'})
     email=data.email.lower().strip()
     if db.scalar(select(Member).where(Member.email_normalized==email)):
