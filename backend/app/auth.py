@@ -1,6 +1,6 @@
 """Authentication endpoints: members and admin, with server-side sessions and CSRF."""
 from __future__ import annotations
-import hashlib, hmac, secrets, smtplib, os, re, time
+import hashlib, hmac, secrets, smtplib, os, re, time, json
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
@@ -11,8 +11,9 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
+from cryptography.fernet import Fernet
 from .database import get_db
-from .models import Member, MemberSession, MemberToken, AdminSession
+from .models import Member, MemberSession, MemberToken, AdminSession, SystemSetting, AuditEvent
 
 router = APIRouter()
 hasher = PasswordHasher()
@@ -176,6 +177,65 @@ def login(data: LoginInput, request: Request, response: Response, db: Session=De
     clear_throttle(request,str(data.email))
     new_session(db,member,request,response)
     return {"data":{"authenticated":True,"display_name":member.display_name,"email":member.email_normalized,"role":"member"}}
+
+class SettingInput(BaseModel):
+    key: str = Field(min_length=1, max_length=80)
+    value: str | bool = Field(max_length=4096)
+
+SETTING_KEYS = {
+    "site_name", "logo_url", "favicon_url", "hero_copy", "member_copy",
+    "announcement_text", "announcement_status", "payment_provider", "ssl_mode",
+    "payment_api_key", "payment_webhook_secret"
+}
+SECRET_SETTING_KEYS = {"payment_api_key", "payment_webhook_secret"}
+
+def encryption():
+    key=os.getenv("SETTINGS_ENCRYPTION_KEY","")
+    if not key:
+        raise HTTPException(503,detail={"code":"SECRET_STORE_NOT_CONFIGURED","message":"Encryption key untuk secret settings belum dikonfigurasi."})
+    try: return Fernet(key.encode())
+    except Exception: raise HTTPException(503,detail={"code":"SECRET_STORE_INVALID","message":"Encryption key secret settings tidak valid."})
+
+@router.get("/api/admin/settings")
+def admin_get_settings(request: Request, db: Session=Depends(get_db)):
+    require_admin(db,request)
+    rows=db.scalars(select(SystemSetting)).all()
+    values={r.key:r for r in rows}
+    output=[]
+    for key in sorted(SETTING_KEYS):
+        row=values.get(key); secret=key in SECRET_SETTING_KEYS
+        if secret:
+            output.append({"key":key,"secret":True,"configured":bool(row and row.value),"value":None,"masked":"••••••••" if row and row.value else ""})
+        else:
+            output.append({"key":key,"secret":False,"configured":bool(row),"value":json.loads(row.value) if row else None})
+    return {"data":output}
+
+@router.put("/api/admin/settings")
+def admin_update_setting(data: SettingInput, request: Request, db: Session=Depends(get_db)):
+    require_admin(db,request); require_csrf(request)
+    if data.key not in SETTING_KEYS:
+        raise HTTPException(422,detail={"code":"SETTING_NOT_ALLOWED","message":"Key pengaturan tidak diizinkan."})
+    if data.key in SECRET_SETTING_KEYS:
+        if not isinstance(data.value,str):
+            raise HTTPException(422,detail={"code":"INVALID_SECRET","message":"Secret harus berupa teks."})
+        value=encryption().encrypt(data.value.encode()).decode() if data.value else ""
+    else:
+        value=json.dumps(data.value,ensure_ascii=False)
+    row=db.get(SystemSetting,data.key)
+    if row: row.value=value; row.is_secret=data.key in SECRET_SETTING_KEYS; row.updated_at=now()
+    else: row=SystemSetting(key=data.key,value=value,is_secret=data.key in SECRET_SETTING_KEYS,updated_at=now()); db.add(row)
+    actor=os.getenv("ADMIN_EMAIL","admin")
+    db.add(AuditEvent(id=str(uuid4()),actor=actor,action="system_setting.updated",target=data.key,
+        details=json.dumps({"secret":data.key in SECRET_SETTING_KEYS,"configured":bool(data.value)},ensure_ascii=False),created_at=now()))
+    db.commit()
+    return {"data":{"key":data.key,"saved":True,"secret":data.key in SECRET_SETTING_KEYS,"configured":bool(data.value),"value":None if data.key in SECRET_SETTING_KEYS else data.value}}
+
+@router.get("/api/admin/audit")
+def admin_audit(request: Request, db: Session=Depends(get_db), limit: int=100, offset: int=0):
+    require_admin(db,request); limit=max(1,min(limit,100)); offset=max(0,offset)
+    rows=db.scalars(select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(limit).offset(offset)).all()
+    return {"data":[{"id":r.id,"actor":r.actor,"action":r.action,"target":r.target,"details":json.loads(r.details),"created_at":r.created_at.isoformat()} for r in rows],
+        "meta":{"limit":limit,"offset":offset,"total":db.query(AuditEvent).count()}}
 
 @router.get("/api/member/profile")
 def member_profile(request: Request, db: Session=Depends(get_db)):
