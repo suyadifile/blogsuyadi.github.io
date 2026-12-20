@@ -72,8 +72,13 @@ def test_logout_requires_csrf(client):
     assert response.status_code==403
     assert response.json()["error"]["code"]=="CSRF_FAILED"
 
-def test_unknown_member_api_not_fake_success(client):
+def test_member_wallet_requires_authentication(client):
     response=client.get("/api/member/wallet")
+    assert response.status_code==401
+    assert response.json()["error"]["code"]=="AUTH_REQUIRED"
+
+def test_unknown_api_route_returns_not_implemented(client):
+    response=client.get("/api/member/not-a-real-endpoint")
     assert response.status_code==501
 
 def test_login_attempts_are_throttled(client):
@@ -254,8 +259,10 @@ def test_admin_smtp_settings_are_protected_and_secret_is_masked(client,monkeypat
     assert login.status_code==200
     csrf=client.get("/api/admin/auth/session").json()["data"]["csrf_token"]
     headers={"X-CSRF-Token":csrf,"Origin":"https://pionperkasa.my.id"}
-    denied=client.get("/api/admin/smtp")
+    unauthenticated=TestClient(app,base_url="https://testserver")
+    denied=unauthenticated.get("/api/admin/smtp")
     assert denied.status_code==401
+    unauthenticated.close()
     saved=client.put("/api/admin/smtp",json={"host":"smtp.gmail.com","port":587,"username":"sender@gmail.com","password":"test-app-password","sender_email":"sender@gmail.com","sender_name":"PionPerkasa VPN","security":"starttls"},headers=headers)
     assert saved.status_code==200
     loaded=client.get("/api/admin/smtp")
