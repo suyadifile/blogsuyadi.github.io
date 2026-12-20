@@ -16,7 +16,7 @@
     { path: "/api/admin/catalog", section: "catalog", table: "catalog-table", label: "Catalog" },
     { path: "/api/admin/orders", section: "orders", table: "orders-table", label: "Order requests" },
     { path: "/api/admin/settings", section: "settings", label: "Settings" },
-    { path: "/api/admin/audit", section: "audit", label: "Audit log" }
+    { path: "/api/admin/audit", section: "audit", table: "audit-table", label: "Audit log" }
   ];
 
   function messageFor(section) {
