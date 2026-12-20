@@ -75,6 +75,12 @@
     });
   }
 
+  function renderOrdersTable(payload) {
+    const table=document.getElementById("orders-table"),body=table&&table.querySelector("tbody");if(!body)return;
+    const rows=rowsFrom(payload);body.replaceChildren();if(!rows.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.textContent="Belum ada order request.";tr.appendChild(td);body.appendChild(tr);return;}
+    rows.forEach(item=>{const tr=document.createElement("tr");["id","member_id","package_name","order_type","status","price_label","created_at"].forEach(key=>{const td=document.createElement("td"),v=item[key];td.textContent=v===undefined||v===null?"—":String(v);tr.appendChild(td);});body.appendChild(tr);});
+  }
+
   function renderDashboard(payload) {
     const d=payload&&payload.data&&typeof payload.data==="object"?payload.data:payload;
     [["admin-member-total",d.member_total],["admin-member-active",d.member_active],["admin-member-pending",d.member_pending_verification]].forEach(([id,value])=>{const el=document.getElementById(id);if(el)el.textContent=value===undefined?"—":String(value);});
@@ -85,7 +91,8 @@
     ui.showState(state, "loading", "Memuat " + route.label + " dari API…");
     try {
       const result = await api.get(route.path);
-      if (route.table) renderTable(route.table, result);
+      if (route.table && route.section === "orders") renderOrdersTable(result);
+      else if (route.table) renderTable(route.table, result);
       if (route.section === "dashboard") renderDashboard(result);
       ui.showState(state, "success", route.label + ": berhasil menerima respons API.");
       return result;
