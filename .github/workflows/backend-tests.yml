@@ -35,6 +35,8 @@ jobs:
         run: for file in ../assets/*.js ../js/*.js; do node --check "$file"; done
       - name: Check inline JavaScript in HTML
         run: python ../scripts/check_inline_js.py
+      - name: Validate Docker Compose configuration
+        run: cp .env.example .env && POSTGRES_PASSWORD=ci-test docker compose -f ../docker-compose.yml config -q
       - name: Build backend Docker image
         run: docker build --pull -t pionperkasa-api:ci .
       - name: Run API tests
