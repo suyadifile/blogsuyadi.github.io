@@ -337,6 +337,14 @@ def admin_update_setting(data: SettingInput, request: Request, db: Session=Depen
     require_admin(db,request); require_csrf(request)
     if data.key not in SETTING_KEYS:
         raise HTTPException(422,detail={"code":"SETTING_NOT_ALLOWED","message":"Key pengaturan tidak diizinkan."})
+    if data.key=="announcement_status" and data.value not in {"draft","published","archived"}:
+        raise HTTPException(422,detail={"code":"INVALID_SETTING","message":"Status pengumuman tidak valid."})
+    if data.key=="payment_provider" and data.value not in {"unconfigured","midtrans","tripay","xendit","manual"}:
+        raise HTTPException(422,detail={"code":"INVALID_SETTING","message":"Provider pembayaran tidak valid."})
+    if data.key=="ssl_mode" and data.value not in {"deployment","cloudflare"}:
+        raise HTTPException(422,detail={"code":"INVALID_SETTING","message":"Mode SSL tidak valid."})
+    if data.key in {"logo_url","favicon_url"} and data.value and not (str(data.value).startswith("https://") or (str(data.value).startswith("/") and not str(data.value).startswith("//"))):
+        raise HTTPException(422,detail={"code":"INVALID_SETTING_URL","message":"URL logo/favicon harus HTTPS atau path lokal."})
     if data.key in SECRET_SETTING_KEYS:
         if not isinstance(data.value,str):
             raise HTTPException(422,detail={"code":"INVALID_SECRET","message":"Secret harus berupa teks."})
