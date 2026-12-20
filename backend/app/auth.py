@@ -187,7 +187,7 @@ def register(data: RegisterInput, db: Session=Depends(get_db)):
     raw=issue_token(db,member,"verify_email")
     try:
         link=os.getenv("PUBLIC_SITE_URL","https://pionperkasa.my.id").rstrip("/")+"/member.html#verify_token="+raw
-        send_mail(email,"Verifikasi akun PionPerkasa VPN","Buka tautan untuk verifikasi email: "+link+"\nToken berlaku "+str(TOKEN_MINUTES)+" menit.")
+        send_mail(email,"Verifikasi akun PionPerkasa VPN","Buka tautan untuk verifikasi email: "+link+"\nToken berlaku "+str(TOKEN_MINUTES)+" menit.",db)
     except Exception:
         db.delete(member); db.commit()
         raise
