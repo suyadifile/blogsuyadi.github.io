@@ -61,8 +61,14 @@ app.add_middleware(
 
 @app.middleware("http")
 async def enforce_browser_origin(request: Request, call_next):
+    # Unsafe requests carrying an auth cookie are browser-session mutations.
+    # Require a trusted Origin to mitigate CSRF; SameSite=Lax is defense-in-depth.
+    unsafe = request.method in {"POST", "PUT", "PATCH", "DELETE"}
     origin = request.headers.get("origin")
-    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and origin and origin not in settings.origins:
+    has_auth_cookie = bool(request.cookies.get(SESSION_COOKIE) or request.cookies.get("pp_admin_session"))
+    if unsafe and has_auth_cookie and not origin:
+        return JSONResponse(status_code=403, content={"error": {"code": "ORIGIN_REQUIRED", "message": "Origin wajib untuk permintaan yang memakai sesi browser."}})
+    if unsafe and origin and origin not in settings.origins:
         return JSONResponse(status_code=403, content={"error": {"code": "ORIGIN_NOT_ALLOWED", "message": "Origin tidak diizinkan."}})
     return await call_next(request)
 
