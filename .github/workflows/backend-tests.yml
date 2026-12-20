@@ -27,6 +27,10 @@ jobs:
           pip install -r requirements.txt pytest httpx
       - name: Compile Python modules
         run: python -m compileall -q app migrations
+      - name: Apply all migrations to clean SQLite database
+        env:
+          DATABASE_URL: sqlite:///./ci-migration.db
+        run: alembic upgrade head
       - name: Check frontend JavaScript syntax
         run: for file in ../assets/*.js ../js/*.js; do node --check "$file"; done
       - name: Run API tests
