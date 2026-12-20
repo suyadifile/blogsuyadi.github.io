@@ -13,9 +13,9 @@ from app.database import get_db
 from app.models import Base,AdminUser,AdminSession,SystemSetting,AdminAuditEvent
 from app.main import app, settings
 settings.api_allowed_origins = "http://testserver"
-from app import admin_auth
+from app import admin_auth\nfrom app.admin_auth import hasher as admin_hasher
 
-engine=create_engine("sqlite:///./pytest-shared.db",connect_args={"check_same_thread":False})
+engine=create_engine("sqlite://",connect_args={"check_same_thread":False})
 TestingSessionLocal=sessionmaker(bind=engine,autoflush=False,autocommit=False)
 def override_db():
     db=TestingSessionLocal()
@@ -35,7 +35,7 @@ def reset():
         db.query(AdminSession).delete()
         db.query(AdminUser).delete()
         db.commit()
-        db.add(AdminUser(id="admin-1",email_normalized="owner@example.test",display_name="Owner",password_hash=PasswordHasher().hash("test-admin-password-123"),status="active"))
+        db.add(AdminUser(id="admin-1",email_normalized="owner@example.test",display_name="Owner",password_hash=admin_hasher.hash("test-admin-password-123"),status="active"))
         db.commit()
 
 def test_admin_login_cookie_and_session():
