@@ -97,6 +97,7 @@ def test_order_snapshot_is_immutable_and_idempotency_key_reuses_order():
     order_id=first.json()["data"]["id"]
     snapshot=first.json()["data"]["product_snapshot"]
     assert snapshot["name"]=="VPN 30 Hari" and snapshot["price_minor"]==50000
+    login_admin()  # Admin session was intentionally logged out before member order creation.
     changed=product_payload();changed["name"]="Changed package";changed["price_minor"]=75000
     assert client.put("/api/admin/catalog/"+p["id"],json=changed).status_code==200
     second=client.post("/api/member/orders",json={"product_id":p["id"]},headers=headers)
