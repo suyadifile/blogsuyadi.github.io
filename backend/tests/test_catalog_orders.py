@@ -79,3 +79,27 @@ def test_member_order_requires_login_and_snapshots_price():
     assert order.json()["data"]["amount_minor"]==50000
     assert client.get("/api/member/orders").json()["data"][0]["order_number"]==order.json()["data"]["order_number"]
     assert client.get("/api/admin/orders").status_code==401
+
+
+def test_order_snapshot_is_immutable_and_idempotency_key_reuses_order():
+    reset(); login_admin()
+    p=client.post("/api/admin/catalog",json=product_payload()).json()["data"]
+    client.post("/api/admin/auth/logout")
+    import secrets,hashlib,uuid,json
+    raw=secrets.token_urlsafe(32)
+    with TestingSessionLocal() as db:
+        db.add(MemberSession(id=str(uuid.uuid4()),member_id="member-1",token_hash=hashlib.sha256(raw.encode()).hexdigest(),expires_at=datetime.now(timezone.utc)+timedelta(hours=2)))
+        db.commit()
+    client.cookies.set("pp_member_session",raw)
+    headers={"Idempotency-Key":"order-create-test-key-0001"}
+    first=client.post("/api/member/orders",json={"product_id":p["id"]},headers=headers)
+    assert first.status_code==201
+    order_id=first.json()["data"]["id"]
+    snapshot=first.json()["data"]["product_snapshot"]
+    assert snapshot["name"]=="VPN 30 Hari" and snapshot["price_minor"]==50000
+    changed=product_payload();changed["name"]="Changed package";changed["price_minor"]=75000
+    assert client.put("/api/admin/catalog/"+p["id"],json=changed).status_code==200
+    second=client.post("/api/member/orders",json={"product_id":p["id"]},headers=headers)
+    assert second.status_code==201 and second.json()["data"]["id"]==order_id
+    assert second.json()["data"]["amount_minor"]==50000
+    assert second.json()["data"]["product_snapshot"]["name"]=="VPN 30 Hari"
