@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from uuid import uuid4
 from fastapi import APIRouter, Depends, Request, Response, HTTPException
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 from argon2 import PasswordHasher
@@ -49,6 +49,13 @@ class RegisterInput(BaseModel):
     display_name: str = Field(min_length=2, max_length=120)
     email: EmailStr
     password: str = Field(min_length=PASSWORD_MIN, max_length=128)
+
+    @field_validator("display_name")
+    @classmethod
+    def normalize_display_name(cls, value: str):
+        value=value.strip()
+        if len(value)<2: raise ValueError("Nama minimal 2 karakter setelah spasi dibuang.")
+        return value
 
 class LoginInput(BaseModel):
     email: EmailStr
@@ -193,6 +200,20 @@ class CatalogInput(BaseModel):
     price_amount: int = Field(ge=0, le=1000000000)
     currency: str = Field(default="IDR", min_length=3, max_length=3)
     active: bool = False
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str):
+        value=value.strip()
+        if len(value)<2: raise ValueError("Nama paket minimal 2 karakter.")
+        return value
+
+    @field_validator("currency")
+    @classmethod
+    def normalize_currency(cls, value: str):
+        value=value.upper()
+        if not value.isalpha(): raise ValueError("Kode mata uang harus alfabet 3 huruf.")
+        return value
 
 class OrderInput(BaseModel):
     package_id: str = Field(min_length=1, max_length=36)
