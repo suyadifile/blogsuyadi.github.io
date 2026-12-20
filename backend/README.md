@@ -33,7 +33,7 @@ The migration does not create a PostgreSQL role or database. Provision them sepa
 - Set SMTP host/user/password/from in private `.env` for verification and recovery mail. Registration fails closed if SMTP is not configured. Recovery returns a generic accepted response to prevent account enumeration.
 - Password minimum is 12 characters; passwords are hashed with Argon2id. Verification/reset tokens are random and only their SHA-256 digests are stored; they expire and are single-use.
 - Session tokens are random, server-side hashed, expiring and revocable. Cookies use `HttpOnly`, `Secure`, `SameSite=None` for the cross-origin HTTPS frontend/API. CSRF token is returned from session endpoint and kept in frontend memory for POST requests.
-- Basic login throttling currently limits 10 attempts per IP/email in 15 minutes, but it is process-local and does not persist across workers/restarts. Replace with shared/durable rate limiting and add lockout/abuse monitoring before public exposure.
+- Login throttling is persisted in the database: 10 attempts per hashed IP/email key in a 15-minute window trigger a 15-minute block. It is shared across workers using the same DB. Add monitoring, stronger abuse controls, and concurrency/load testing before public exposure.
 - Admin auth currently uses one configured admin identity from environment; role hierarchy and admin resource APIs are still limited. Admin system settings are persisted, secrets are encrypted with Fernet under `SETTINGS_ENCRYPTION_KEY`, secret values are write-only/masked, and setting changes create audit events. Cloudflare/SSL fields only save configuration; they do not automatically alter DNS or certificates.
 
 ## Local development
