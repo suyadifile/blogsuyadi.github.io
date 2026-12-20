@@ -179,7 +179,7 @@ def get_smtp(user: AdminUser=Depends(require_admin),db: Session=Depends(get_db))
     return {"data":{"host":conf["host"],"port":conf["port"],"username":conf["username"],"password_configured":bool(conf["password"]),"from_email":conf["from_email"],"from_name":conf["from_name"],"starttls":conf["starttls"]}}
 
 @router.put("/smtp")
-def put_smtp(payload: SMTPConfig,user: AdminUser=Depends(require_admin),db: Session=Depends(get_db)):
+def put_smtp(payload: SMTPConfig, request: Request, user: AdminUser=Depends(require_admin), origin=Depends(require_admin_origin), db: Session=Depends(get_db)):
     # Empty password means preserve existing secret, never clear it accidentally.
     try:
         for key,value in [("smtp.host",payload.host),("smtp.port",str(payload.port)),("smtp.username",payload.username),("smtp.from_email",payload.from_email),("smtp.from_name",payload.from_name),("smtp.starttls",str(payload.starttls).lower())]:
@@ -193,7 +193,7 @@ def put_smtp(payload: SMTPConfig,user: AdminUser=Depends(require_admin),db: Sess
     return {"data":{"saved":True},"message":"Konfigurasi SMTP tersimpan terenkripsi di backend. Lakukan Test SMTP untuk memvalidasi koneksi."}
 
 @router.post("/smtp/test")
-def test_smtp(payload: SMTPTest,request: Request,user: AdminUser=Depends(require_admin),db: Session=Depends(get_db)):
+def test_smtp(payload: SMTPTest,request: Request,user: AdminUser=Depends(require_admin),origin=Depends(require_admin_origin),db: Session=Depends(get_db)):
     enforce_rate_limit(request, db, 'smtp_test', 3, 3600)
     try:
         deliver(smtp_config(db),payload.recipient,"Test email PionPerkasa VPN","Email tes SMTP diminta dari Admin Panel. Jika email ini diterima, koneksi SMTP berhasil mengirim pesan.")
