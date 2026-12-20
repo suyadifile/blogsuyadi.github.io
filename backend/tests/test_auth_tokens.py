@@ -15,8 +15,6 @@ def override_db():
     db = SessionLocal()
     try: yield db
     finally: db.close()
-app.dependency_overrides[get_db] = override_db
-Base.metadata.create_all(engine)
 client = TestClient(app)
 
 def reset():
