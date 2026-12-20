@@ -199,3 +199,29 @@ def test_admin_secret_setting_is_encrypted_and_masked(client,monkeypatch):
     assert item["value"] is None
     assert item["masked"]=="••••••••"
     assert secret not in str(settings)
+
+def test_member_order_request_uses_active_catalog_and_is_owned(client,monkeypatch):
+    from argon2 import PasswordHasher
+    sent=[]
+    monkeypatch.setenv("SMTP_HOST","smtp.test.invalid")
+    monkeypatch.setenv("SMTP_FROM","noreply@pionperkasa.test")
+    monkeypatch.setattr("app.auth.send_mail",lambda to,subject,body:sent.append(body))
+    admin=TestClient(app,base_url="https://testserver")
+    monkeypatch.setenv("ADMIN_EMAIL","root@example.com")
+    monkeypatch.setenv("ADMIN_PASSWORD_HASH",PasswordHasher().hash("strong-test-admin-password"))
+    assert admin.post("/api/admin/auth/login",json={"email":"root@example.com","password":"strong-test-admin-password"},headers=csrf_headers(admin,"/api/admin/auth/session")).status_code==200
+    admin_csrf=csrf_headers(admin,"/api/admin/auth/session")
+    package=admin.post("/api/admin/catalog",json={"name":"Member Order Package","description":"approved test package","price_amount":50000,"currency":"IDR","active":True},headers={**admin_csrf,"Origin":"https://pionperkasa.my.id"})
+    assert package.status_code==200
+    register=client.post("/api/auth/register",json={"display_name":"Order Member","email":"order-member@example.com","password":"very-strong-order-password"})
+    verify_token=sent[0].split("#verify_token=")[1].split()[0]
+    assert client.post("/api/auth/verify-email",json={"token":verify_token}).status_code==200
+    assert client.post("/api/auth/login",json={"email":"order-member@example.com","password":"very-strong-order-password"},headers=csrf_headers(client,"/api/auth/session")).status_code==200
+    order=client.post("/api/member/orders",json={"package_id":package.json()["data"]["id"],"order_type":"purchase","note":"Test order"},headers={**csrf_headers(client,"/api/auth/session"),"Origin":"https://pionperkasa.my.id"})
+    assert order.status_code==200
+    assert order.json()["data"]["status"]=="pending_review"
+    mine=client.get("/api/member/orders").json()["data"]
+    assert len(mine)==1 and mine[0]["package_name"]=="Member Order Package"
+    admin_orders=admin.get("/api/admin/orders").json()["data"]
+    assert len(admin_orders)==1 and admin_orders[0]["status"]=="pending_review"
+    admin.close()
