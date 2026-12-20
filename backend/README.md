@@ -22,7 +22,7 @@ alembic current
 
 The migration does not create a PostgreSQL role or database. Those must be provisioned separately with least privilege. Review generated SQL and take a backup before applying migrations to any database with existing data.
 
-## Local development
+## Authentication environment\n\n- Configure `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH` on the backend only. Generate a hash locally after installing dependencies: `python -c 'from getpass import getpass; from argon2 import PasswordHasher; print(PasswordHasher().hash(getpass()))'`. Never put the raw admin password or hash in GitHub issues, frontend files, or chat.\n- Configure SMTP host/user/password/from values in the private `.env` to send email verification and password recovery. Registration fails closed if SMTP is not configured; recovery intentionally returns a generic accepted response to avoid account enumeration.\n- The initial login throttle is process-local (10 attempts per IP/email in a 15-minute window). It is not distributed across workers or restarts; production must add durable/shared rate limiting before public exposure.\n- Cookies use `Secure` and `SameSite=None` for the separate HTTPS frontend/API origin. Do not test real auth over plain HTTP. CSRF token is returned by session endpoint and kept in frontend memory for POST requests.\n\n## Local development
 Python 3.11+ recommended.
 
 ```bash
