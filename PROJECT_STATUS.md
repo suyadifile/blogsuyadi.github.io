@@ -10,7 +10,8 @@ Branch: `work/pionperkasa-production-readiness`
 - Member private sections are hidden by default and shown only after the frontend session UI receives a positive backend session check. This is a UI privacy gate, not an authorization boundary.
 - Admin/member flows can make selected API GET/POST calls when a public API origin is configured; backend enforcement remains mandatory.
 - FastAPI backend has `GET /health`, empty `GET /api/public/catalog`, and fail-closed `GET /api/auth/session`.
-- Member registration, email verification, Argon2id password login, server-side sessions, logout, password recovery/reset token routes, and CSRF validation are now implemented. Email sending requires SMTP secrets and fails closed if unconfigured.\n- Admin login/session/logout is implemented with standard email/password and Argon2id hash supplied by environment; no MFA/OTP/WebAuthn step-up. Unknown commerce/member-data/provisioning routes return 501 rather than fake success.
+- Member registration, email verification, Argon2id password login, server-side sessions, logout, password recovery/reset token routes, and CSRF validation are now implemented. Email sending requires SMTP secrets and fails closed if unconfigured.
+- Admin login/session/logout is implemented with standard email/password and Argon2id hash supplied by environment; no MFA/OTP/WebAuthn step-up. Unknown commerce/member-data/provisioning routes return 501 rather than fake success.
 - SQLAlchemy schema and first Alembic migration create member, session, and one-time-token tables.
 - Existing tests cover health, empty catalog, unauthenticated session, and fail-closed unimplemented endpoints.
 - `assets/config.js` API base URL is blank; frontend remains preview mode.
@@ -35,7 +36,9 @@ Branch: `work/pionperkasa-production-readiness`
 ### 2. Member identity and authentication
 - Registration, normalized unique email, password hashing with Argon2id, email verification token issuance/expiry/one-time consumption, login, secure session creation/rotation/revocation, logout, recovery, password reset, throttling and generic anti-enumeration responses.
 - HttpOnly + Secure + SameSite cookies, CSRF strategy, session expiry, rate limits and security audit events.
-- Partial implementation now committed: register, verify-email, login/session/logout, recovery/reset, Argon2id, raw token digest storage, session expiry and revocation, secure cookies, CSRF check, SMTP verification/recovery.\n- Remaining: durable rate limit/lockout, test expired/reused tokens and complete session lifecycle, production mail delivery verification, and full frontend reset/verify-token flows.\n- Acceptance: positive/negative integration tests, expired/reused tokens rejected, logout invalidates session, no private response without valid session.
+- Partial implementation now committed: register, verify-email, login/session/logout, recovery/reset, Argon2id, raw token digest storage, session expiry and revocation, secure cookies, CSRF check, SMTP verification/recovery.
+- Remaining: durable rate limit/lockout, test expired/reused tokens and complete session lifecycle, production mail delivery verification, and full frontend reset/verify-token flows.
+- Acceptance: positive/negative integration tests, expired/reused tokens rejected, logout invalidates session, no private response without valid session.
 
 ### 3. Member portal APIs
 - Profile, own account list/details/config QR, order history, wallet and transaction views, trial/purchase requests, deposit/payment intents.
@@ -47,7 +50,8 @@ Branch: `work/pionperkasa-production-readiness`
 - Role/permission checks on every admin API route; CSRF protection and strict origin validation for cookie-authenticated mutations; server-side input validation; audit trail for sensitive actions.
 - No MFA, WebAuthn, OTP step-up, or other multi-factor login requirement. Keep the flow simple and fast.
 - Dashboard, members, accounts, servers/nodes, jobs, transactions, catalog, settings and audit APIs.
-- Partial: admin login/session/logout route and database session record added. Admin provisioning, admin APIs/roles, rate limits, CSRF protected mutation routes and audit log remain.\n- Acceptance: authorization tests, brute-force/rate-limit tests, session invalidation tests, CSRF tests, sensitive changes auditable, and no frontend-only access control.
+- Partial: admin login/session/logout route and database session record added. Admin provisioning, admin APIs/roles, rate limits, CSRF protected mutation routes and audit log remain.
+- Acceptance: authorization tests, brute-force/rate-limit tests, session invalidation tests, CSRF tests, sensitive changes auditable, and no frontend-only access control.
 
 ### 5. Catalog, orders, billing and payment
 - Backend-owned package/catalog model; order lifecycle and idempotency; payment intents and trusted provider integration.
