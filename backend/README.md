@@ -13,7 +13,7 @@ Backend service for the separate API VPS behind the GitHub Pages frontend. **Not
 
 ## Database and migrations
 
-PostgreSQL is intended for staging/production. Set `DATABASE_URL` in a private host environment; never commit credentials. Local development defaults to SQLite. Alembic migrations create members, member sessions, member tokens, admin sessions, system settings, audit events, catalog packages and member orders.
+PostgreSQL is intended for staging/production. Set `DATABASE_URL` in a private host environment; never commit credentials. Local development defaults to SQLite. Alembic migrations create members, member sessions, member tokens, admin sessions, system settings, audit events, catalog packages, member orders, and persistent login throttles.
 
 ```bash
 cp .env.example .env
@@ -55,6 +55,8 @@ PYTHONPATH=. pytest -q
 ```
 
 Generate a Fernet key with `python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'` and store it privately as `SETTINGS_ENCRYPTION_KEY`. Back it up securely; losing it makes encrypted payment/Cloudflare secrets unrecoverable.
+
+For an isolated staging deployment using Docker Compose, see the repository root `DEPLOYMENT_STAGING.md`.
 
 ## Before staging or production
 
