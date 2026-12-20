@@ -230,7 +230,8 @@ class SettingInput(BaseModel):
 SETTING_KEYS = {
     "site_name", "logo_url", "favicon_url", "hero_copy", "member_copy",
     "announcement_text", "announcement_status", "payment_provider", "ssl_mode",
-    "payment_api_key", "payment_webhook_secret", "cloudflare_api_token", "cloudflare_zone_id",\n    "smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_from", "smtp_sender_name", "smtp_security"
+    "payment_api_key", "payment_webhook_secret", "cloudflare_api_token", "cloudflare_zone_id",
+    "smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_from", "smtp_sender_name", "smtp_security"
 }
 SECRET_SETTING_KEYS = {"payment_api_key", "payment_webhook_secret", "cloudflare_api_token", "smtp_password"}
 
