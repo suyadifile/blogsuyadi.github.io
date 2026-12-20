@@ -186,4 +186,6 @@ class ProvisioningJob(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)\n    external_account_id: Mapped[str | None] = mapped_column(String(160), nullable=True)\n    provisioned_expires_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    external_account_id: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    provisioned_expires_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
