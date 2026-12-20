@@ -66,3 +66,12 @@ def test_logout_requires_csrf(client):
 def test_unknown_member_api_not_fake_success(client):
     response=client.get("/api/member/wallet")
     assert response.status_code==501
+
+def test_login_attempts_are_throttled(client):
+    payload={"email":"throttle@example.com","password":"not-a-real-password"}
+    for _ in range(10):
+        response=client.post("/api/auth/login",json=payload)
+        assert response.status_code==401
+    response=client.post("/api/auth/login",json=payload)
+    assert response.status_code==429
+    assert response.json()["detail"]["code"]=="LOGIN_RATE_LIMIT"
