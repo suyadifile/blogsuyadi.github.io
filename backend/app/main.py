@@ -342,6 +342,7 @@ def update_member_profile(payload: ProfileUpdateInput, request: Request, db: Ses
 
 @app.post("/api/member/change-password")
 def change_member_password(payload: ChangePasswordInput, request: Request, response: Response, db: Session = Depends(get_db)):
+    enforce_rate_limit(request, db, "member_change_password", 5, 600)
     member = session_member(request, db)
     if not member or member.status != "active" or not member.email_verified_at:
         return JSONResponse(status_code=401, content={"error": {"code": "AUTH_REQUIRED", "message": "Login diperlukan."}})
