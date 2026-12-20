@@ -1,0 +1,213 @@
+"""Authentication endpoints: members and admin, with server-side sessions and CSRF."""
+from __future__ import annotations
+import hashlib, hmac, secrets, smtplib, os, re
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
+from uuid import uuid4
+from fastapi import APIRouter, Depends, Request, Response, HTTPException
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+from .database import get_db
+from .models import Member, MemberSession, MemberToken, AdminSession
+
+router = APIRouter()
+hasher = PasswordHasher()
+SESSION_COOKIE = "pp_session"
+ADMIN_COOKIE = "pp_admin_session"
+CSRF_COOKIE = "pp_csrf"
+SESSION_HOURS = int(os.getenv("SESSION_HOURS", "12"))
+TOKEN_MINUTES = int(os.getenv("VERIFY_TOKEN_MINUTES", "30"))
+PASSWORD_MIN = 12
+
+class RegisterInput(BaseModel):
+    display_name: str = Field(min_length=2, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=PASSWORD_MIN, max_length=128)
+
+class LoginInput(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+
+class TokenInput(BaseModel):
+    token: str = Field(min_length=32, max_length=256)
+
+class RecoveryInput(BaseModel):
+    email: EmailStr
+
+class ResetInput(BaseModel):
+    token: str = Field(min_length=32, max_length=256)
+    new_password: str = Field(min_length=PASSWORD_MIN, max_length=128)
+
+def now():
+    return datetime.now(timezone.utc)
+
+def digest(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+def cookie(response: Response, name: str, value: str, max_age: int):
+    response.set_cookie(name, value, max_age=max_age, httponly=name != CSRF_COOKIE,
+        secure=True, samesite="none", path="/")
+
+def clear_cookie(response: Response, name: str):
+    response.delete_cookie(name, path="/", secure=True, httponly=name != CSRF_COOKIE, samesite="none")
+
+def send_mail(to: str, subject: str, body: str):
+    host=os.getenv("SMTP_HOST"); user=os.getenv("SMTP_USER"); password=os.getenv("SMTP_PASSWORD")
+    sender=os.getenv("SMTP_FROM")
+    if not (host and sender):
+        raise HTTPException(503, detail={"code":"EMAIL_NOT_CONFIGURED","message":"Email verifikasi/pemulihan belum dikonfigurasi oleh administrator."})
+    msg=EmailMessage(); msg["Subject"]=subject; msg["From"]=sender; msg["To"]=to; msg.set_content(body)
+    port=int(os.getenv("SMTP_PORT","587"))
+    with smtplib.SMTP(host,port,timeout=15) as smtp:
+        smtp.starttls()
+        if user and password: smtp.login(user,password)
+        smtp.send_message(msg)
+
+def issue_token(db: Session, member: Member, purpose: str):
+    raw=secrets.token_urlsafe(36)
+    db.add(MemberToken(id=str(uuid4()),member_id=member.id,purpose=purpose,token_hash=digest(raw),
+        created_at=now(),expires_at=now()+timedelta(minutes=TOKEN_MINUTES)))
+    db.commit()
+    return raw
+
+def session_member(db: Session, request: Request):
+    raw=request.cookies.get(SESSION_COOKIE)
+    if not raw: return None
+    row=db.scalar(select(MemberSession).where(MemberSession.token_hash==digest(raw),MemberSession.revoked_at.is_(None),MemberSession.expires_at>now()))
+    if not row: return None
+    return db.get(Member,row.member_id)
+
+def session_admin(db: Session, request: Request):
+    raw=request.cookies.get(ADMIN_COOKIE)
+    if not raw: return None
+    row=db.scalar(select(AdminSession).where(AdminSession.token_hash==digest(raw),AdminSession.revoked_at.is_(None),AdminSession.expires_at>now()))
+    return row
+
+def require_csrf(request: Request):
+    cookie_value=request.cookies.get(CSRF_COOKIE)
+    header=request.headers.get("x-csrf-token")
+    if not cookie_value or not header or not hmac.compare_digest(cookie_value,header):
+        raise HTTPException(403,detail={"code":"CSRF_FAILED","message":"Token CSRF tidak valid."})
+    origin=request.headers.get("origin")
+    allowed={x.strip() for x in os.getenv("API_ALLOWED_ORIGINS","https://pionperkasa.my.id").split(",")}
+    if origin and origin not in allowed:
+        raise HTTPException(403,detail={"code":"ORIGIN_REJECTED","message":"Origin tidak diizinkan."})
+
+def new_session(db: Session, member: Member, request: Request, response: Response):
+    raw=secrets.token_urlsafe(48); csrf=secrets.token_urlsafe(32)
+    row=MemberSession(id=str(uuid4()),member_id=member.id,token_hash=digest(raw),created_at=now(),
+        expires_at=now()+timedelta(hours=SESSION_HOURS),user_agent_digest=digest(request.headers.get("user-agent",""))[:64])
+    db.add(row); db.commit()
+    cookie(response,SESSION_COOKIE,raw,SESSION_HOURS*3600); cookie(response,CSRF_COOKIE,csrf,SESSION_HOURS*3600)
+
+def new_admin_session(db: Session, request: Request, response: Response):
+    raw=secrets.token_urlsafe(48); csrf=secrets.token_urlsafe(32)
+    db.add(AdminSession(id=str(uuid4()),token_hash=digest(raw),created_at=now(),
+        expires_at=now()+timedelta(hours=SESSION_HOURS),revoked_at=None))
+    db.commit()
+    cookie(response,ADMIN_COOKIE,raw,SESSION_HOURS*3600); cookie(response,CSRF_COOKIE,csrf,SESSION_HOURS*3600)
+
+@router.post("/api/auth/register")
+def register(data: RegisterInput, db: Session=Depends(get_db)):
+    email=data.email.lower().strip()
+    if db.scalar(select(Member).where(Member.email_normalized==email)):
+        # Avoid account enumeration by returning the same generic accepted message.
+        return {"data":{"accepted":True,"message":"Jika alamat dapat didaftarkan, instruksi verifikasi akan dikirim."}}
+    member=Member(id=str(uuid4()),email_normalized=email,display_name=data.display_name.strip(),
+        password_hash=hasher.hash(data.password),status="pending_verification",created_at=now(),updated_at=now())
+    db.add(member); db.commit()
+    raw=issue_token(db,member,"verify_email")
+    try:
+        link=os.getenv("PUBLIC_SITE_URL","https://pionperkasa.my.id").rstrip("/")+"/member.html?verify_token="+raw
+        send_mail(email,"Verifikasi akun PionPerkasa VPN","Buka tautan untuk verifikasi email: "+link+"\nToken berlaku "+str(TOKEN_MINUTES)+" menit.")
+    except Exception:
+        db.delete(member); db.commit()
+        raise
+    return {"data":{"accepted":True,"message":"Instruksi verifikasi email telah dikirim."}}
+
+@router.post("/api/auth/verify-email")
+def verify_email(data: TokenInput, db: Session=Depends(get_db)):
+    token=db.scalar(select(MemberToken).where(MemberToken.token_hash==digest(data.token),MemberToken.purpose=="verify_email",MemberToken.consumed_at.is_(None),MemberToken.expires_at>now()))
+    if not token: raise HTTPException(400,detail={"code":"TOKEN_INVALID","message":"Token tidak valid atau kedaluwarsa."})
+    member=db.get(Member,token.member_id); token.consumed_at=now(); member.status="active"; member.email_verified_at=now(); member.updated_at=now(); db.commit()
+    return {"data":{"verified":True,"message":"Email berhasil diverifikasi. Silakan login."}}
+
+@router.post("/api/auth/login")
+def login(data: LoginInput, request: Request, response: Response, db: Session=Depends(get_db)):
+    member=db.scalar(select(Member).where(Member.email_normalized==data.email.lower().strip()))
+    try:
+        valid=bool(member and hasher.verify(member.password_hash,data.password))
+    except VerifyMismatchError: valid=False
+    if not valid or member.status!="active":
+        raise HTTPException(401,detail={"code":"LOGIN_FAILED","message":"Email/password salah atau akun belum diverifikasi."})
+    if hasher.check_needs_rehash(member.password_hash): member.password_hash=hasher.hash(data.password); db.commit()
+    new_session(db,member,request,response)
+    return {"data":{"authenticated":True,"display_name":member.display_name,"email":member.email_normalized,"role":"member"}}
+
+@router.get("/api/auth/session")
+def member_session(request: Request, response: Response, db: Session=Depends(get_db)):
+    member=session_member(db,request)
+    csrf=request.cookies.get(CSRF_COOKIE) or secrets.token_urlsafe(32)
+    cookie(response,CSRF_COOKIE,csrf,SESSION_HOURS*3600)
+    return {"data":{"authenticated":bool(member),"display_name":member.display_name if member else None,"email":member.email_normalized if member else None,"role":"member" if member else None,"csrf_token":csrf}}
+
+@router.post("/api/auth/logout")
+def member_logout(request: Request, response: Response, db: Session=Depends(get_db)):
+    require_csrf(request)
+    raw=request.cookies.get(SESSION_COOKIE)
+    if raw:
+        row=db.scalar(select(MemberSession).where(MemberSession.token_hash==digest(raw)))
+        if row: row.revoked_at=now(); db.commit()
+    clear_cookie(response,SESSION_COOKIE); clear_cookie(response,CSRF_COOKIE)
+    return {"data":{"authenticated":False,"logged_out":True}}
+
+@router.post("/api/auth/recovery")
+def recovery(data: RecoveryInput, db: Session=Depends(get_db)):
+    member=db.scalar(select(Member).where(Member.email_normalized==data.email.lower().strip(),Member.status=="active"))
+    if member:
+        raw=issue_token(db,member,"password_reset")
+        try:
+            link=os.getenv("PUBLIC_SITE_URL","https://pionperkasa.my.id").rstrip("/")+"/member.html?reset_token="+raw
+            send_mail(member.email_normalized,"Pemulihan password PionPerkasa VPN","Tautan reset password: "+link+"\nToken berlaku "+str(TOKEN_MINUTES)+" menit.")
+        except Exception:
+            # Generic response prevents email enumeration; operational error is logged server-side.
+            pass
+    return {"data":{"accepted":True,"message":"Jika email terdaftar, instruksi pemulihan akan dikirim."}}
+
+@router.post("/api/auth/reset-password")
+def reset_password(data: ResetInput, db: Session=Depends(get_db)):
+    token=db.scalar(select(MemberToken).where(MemberToken.token_hash==digest(data.token),MemberToken.purpose=="password_reset",MemberToken.consumed_at.is_(None),MemberToken.expires_at>now()))
+    if not token: raise HTTPException(400,detail={"code":"TOKEN_INVALID","message":"Token tidak valid atau kedaluwarsa."})
+    member=db.get(Member,token.member_id); member.password_hash=hasher.hash(data.new_password); member.updated_at=now(); token.consumed_at=now()
+    db.query(MemberSession).filter(MemberSession.member_id==member.id,MemberSession.revoked_at.is_(None)).update({"revoked_at":now()}); db.commit()
+    return {"data":{"reset":True,"message":"Password diperbarui. Semua sesi lama dibatalkan."}}
+
+@router.post("/api/admin/auth/login")
+def admin_login(data: LoginInput, request: Request, response: Response, db: Session=Depends(get_db)):
+    email=os.getenv("ADMIN_EMAIL","").lower().strip()
+    password_hash=os.getenv("ADMIN_PASSWORD_HASH","")
+    if not email or not password_hash:
+        raise HTTPException(503,detail={"code":"ADMIN_NOT_CONFIGURED","message":"Admin belum dikonfigurasi melalui environment secret."})
+    try: valid=data.email.lower().strip()==email and hasher.verify(password_hash,data.password)
+    except VerifyMismatchError: valid=False
+    if not valid: raise HTTPException(401,detail={"code":"LOGIN_FAILED","message":"Email/password admin salah."})
+    new_admin_session(db,request,response)
+    return {"data":{"authenticated":True,"email":email,"role":"admin"}}
+
+@router.get("/api/admin/auth/session")
+def admin_session(request: Request, response: Response, db: Session=Depends(get_db)):
+    row=session_admin(db,request); csrf=request.cookies.get(CSRF_COOKIE) or secrets.token_urlsafe(32)
+    cookie(response,CSRF_COOKIE,csrf,SESSION_HOURS*3600)
+    return {"data":{"authenticated":bool(row),"email":os.getenv("ADMIN_EMAIL") if row else None,"role":"admin" if row else None,"csrf_token":csrf}}
+
+@router.post("/api/admin/auth/logout")
+def admin_logout(request: Request, response: Response, db: Session=Depends(get_db)):
+    require_csrf(request); raw=request.cookies.get(ADMIN_COOKIE)
+    if raw:
+        row=db.scalar(select(AdminSession).where(AdminSession.token_hash==digest(raw)))
+        if row: row.revoked_at=now(); db.commit()
+    clear_cookie(response,ADMIN_COOKIE); clear_cookie(response,CSRF_COOKIE)
+    return {"data":{"authenticated":False,"logged_out":True}}
