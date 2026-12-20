@@ -35,6 +35,11 @@ def test_health_reports_service(client):
     assert response.status_code==200
     assert response.json()["data"]["status"]=="ok"
 
+def test_database_readiness_endpoint(client):
+    response=client.get("/health/ready")
+    assert response.status_code==200
+    assert response.json()["data"]["database"]=="reachable"
+
 def test_catalog_is_empty_until_configured(client):
     response=client.get("/api/public/catalog")
     assert response.status_code==200
