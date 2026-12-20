@@ -5,7 +5,8 @@ Backend service for the separate API VPS behind the GitHub Pages frontend. **Not
 ## Implemented endpoints
 
 - `GET /health`: health only.
-- `GET /api/public/catalog`: active package catalog populated through admin CRUD; starts empty until owner enters approved products/prices.\n- Admin package catalog create/update and audit; member order request/history with snapshot price and pending-review state; admin order status review.
+- `GET /api/public/catalog`: active package catalog populated through admin CRUD; starts empty until owner enters approved products/prices.
+- Admin package catalog create/update and audit; member order request/history with snapshot price and pending-review state; admin order status review.
 - Member registration, email verification, Argon2id password login, backend-managed session, logout, recovery request and password-reset token route.
 - Admin login/session/logout with standard email/password and Argon2id hash configured in environment. **Admin MFA/OTP/WebAuthn is intentionally not required.**
 - Unimplemented commerce, wallet, member account, payment and VPN provisioning APIs return HTTP 501 rather than fake success.
