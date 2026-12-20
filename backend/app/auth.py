@@ -26,11 +26,13 @@ def throttle(db: Session, request: Request, email: str):
     ip=request.client.host if request.client else "unknown"
     key_hash=digest(ip+"|"+email.lower().strip())
     row=db.get(LoginThrottle,key_hash); current=now()
-    if row and row.blocked_until and row.blocked_until>current:
+    blocked= row.blocked_until.replace(tzinfo=timezone.utc) if row and row.blocked_until and row.blocked_until.tzinfo is None else (row.blocked_until if row else None)
+    started= row.window_started_at.replace(tzinfo=timezone.utc) if row and row.window_started_at.tzinfo is None else (row.window_started_at if row else None)
+    if row and blocked and blocked>current:
         raise HTTPException(429,detail={"code":"LOGIN_RATE_LIMIT","message":"Terlalu banyak percobaan login. Coba lagi setelah 15 menit."})
     if not row:
         row=LoginThrottle(key_hash=key_hash,attempts=1,window_started_at=current,blocked_until=None); db.add(row); db.commit(); return
-    if current-row.window_started_at>timedelta(minutes=15):
+    if current-started>timedelta(minutes=15):
         row.attempts=1; row.window_started_at=current; row.blocked_until=None; db.commit(); return
     if row.attempts>=10:
         row.blocked_until=current+timedelta(minutes=15); db.commit()
@@ -157,7 +159,8 @@ def register(data: RegisterInput, db: Session=Depends(get_db)):
     raw=issue_token(db,member,"verify_email")
     try:
         link=os.getenv("PUBLIC_SITE_URL","https://pionperkasa.my.id").rstrip("/")+"/member.html#verify_token="+raw
-        send_mail(email,"Verifikasi akun PionPerkasa VPN","Buka tautan untuk verifikasi email: "+link+"\nToken berlaku "+str(TOKEN_MINUTES)+" menit.")
+        send_mail(email,"Verifikasi akun PionPerkasa VPN","Buka tautan untuk verifikasi email: "+link+"
+Token berlaku "+str(TOKEN_MINUTES)+" menit.")
     except Exception:
         db.delete(member); db.commit()
         raise
@@ -380,7 +383,8 @@ def recovery(data: RecoveryInput, db: Session=Depends(get_db)):
         raw=issue_token(db,member,"password_reset")
         try:
             link=os.getenv("PUBLIC_SITE_URL","https://pionperkasa.my.id").rstrip("/")+"/member.html#reset_token="+raw
-            send_mail(member.email_normalized,"Pemulihan password PionPerkasa VPN","Tautan reset password: "+link+"\nToken berlaku "+str(TOKEN_MINUTES)+" menit.")
+            send_mail(member.email_normalized,"Pemulihan password PionPerkasa VPN","Tautan reset password: "+link+"
+Token berlaku "+str(TOKEN_MINUTES)+" menit.")
         except Exception:
             # Generic response prevents email enumeration; operational error is logged server-side.
             pass
