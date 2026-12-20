@@ -33,6 +33,8 @@ jobs:
         run: alembic upgrade head
       - name: Check frontend JavaScript syntax
         run: for file in ../assets/*.js ../js/*.js; do node --check "$file"; done
+      - name: Check inline JavaScript in HTML
+        run: python ../scripts/check_inline_js.py
       - name: Run API tests
         env:
           PYTHONPATH: .
