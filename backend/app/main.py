@@ -178,7 +178,12 @@ def session_member(request: Request, db: Session = Depends(get_db)) -> Member | 
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if expires_at <= datetime.now(timezone.utc):
         return None
-    return db.get(Member, record.member_id)
+    member = db.get(Member, record.member_id)
+    # Re-check account state on every request so suspension or verification
+    # changes take effect immediately, even for sessions issued earlier.
+    if not member or member.status != "active" or member.email_verified_at is None:
+        return None
+    return member
 
 
 @app.get("/health")
