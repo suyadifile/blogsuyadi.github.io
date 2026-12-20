@@ -185,9 +185,9 @@ class SettingInput(BaseModel):
 SETTING_KEYS = {
     "site_name", "logo_url", "favicon_url", "hero_copy", "member_copy",
     "announcement_text", "announcement_status", "payment_provider", "ssl_mode",
-    "payment_api_key", "payment_webhook_secret"
+    "payment_api_key", "payment_webhook_secret", "cloudflare_api_token", "cloudflare_zone_id"
 }
-SECRET_SETTING_KEYS = {"payment_api_key", "payment_webhook_secret"}
+SECRET_SETTING_KEYS = {"payment_api_key", "payment_webhook_secret", "cloudflare_api_token"}
 
 def encryption():
     key=os.getenv("SETTINGS_ENCRYPTION_KEY","")
@@ -195,6 +195,15 @@ def encryption():
         raise HTTPException(503,detail={"code":"SECRET_STORE_NOT_CONFIGURED","message":"Encryption key untuk secret settings belum dikonfigurasi."})
     try: return Fernet(key.encode())
     except Exception: raise HTTPException(503,detail={"code":"SECRET_STORE_INVALID","message":"Encryption key secret settings tidak valid."})
+
+@router.get("/api/public/settings")
+def public_settings(db: Session=Depends(get_db)):
+    rows=db.scalars(select(SystemSetting).where(SystemSetting.is_secret.is_(False))).all()
+    values={r.key:json.loads(r.value) for r in rows}
+    safe={key:values[key] for key in ("site_name","logo_url","favicon_url","hero_copy","member_copy") if key in values}
+    if values.get("announcement_status")=="published" and values.get("announcement_text"):
+        safe["announcement"]={"text":values["announcement_text"],"status":"published"}
+    return {"data":safe}
 
 @router.get("/api/admin/settings")
 def admin_get_settings(request: Request, db: Session=Depends(get_db)):
