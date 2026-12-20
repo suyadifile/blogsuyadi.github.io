@@ -87,3 +87,12 @@ def test_admin_cookie_mutation_requires_origin():
     response = no_origin.put("/api/admin/auth/smtp",json={"host":"smtp.example.test","port":587,"username":"","password":"","from_email":"noreply@example.test","from_name":"Pion VPN","starttls":True})
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "ORIGIN_REQUIRED"
+def test_admin_smtp_mutations_require_trusted_origin():
+    reset()
+    client.post("/api/admin/auth/login",json={"email":"owner@example.test","password":"test-admin-password-123"})
+    no_origin = TestClient(app)
+    no_origin.cookies.update(client.cookies)
+    body={"host":"smtp.example.test","port":587,"username":"","password":"","from_email":"noreply@example.test","from_name":"Pion VPN","starttls":True}
+    assert no_origin.put("/api/admin/auth/smtp",json=body).status_code==403
+    assert no_origin.post("/api/admin/auth/smtp/test",json={"recipient":"inbox@example.test"}).status_code==403
+
