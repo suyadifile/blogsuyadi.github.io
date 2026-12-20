@@ -5,14 +5,14 @@ Backend service for the separate API VPS behind the GitHub Pages frontend. **Not
 ## Implemented endpoints
 
 - `GET /health`: health only.
-- `GET /api/public/catalog`: empty until approved package/pricing rules are configured.
+- `GET /api/public/catalog`: active package catalog populated through admin CRUD; starts empty until owner enters approved products/prices.\n- Admin package catalog create/update and audit; member order request/history with snapshot price and pending-review state; admin order status review.
 - Member registration, email verification, Argon2id password login, backend-managed session, logout, recovery request and password-reset token route.
 - Admin login/session/logout with standard email/password and Argon2id hash configured in environment. **Admin MFA/OTP/WebAuthn is intentionally not required.**
 - Unimplemented commerce, wallet, member account, payment and VPN provisioning APIs return HTTP 501 rather than fake success.
 
 ## Database and migrations
 
-PostgreSQL is intended for staging/production. Set `DATABASE_URL` in a private host environment; never commit credentials. Local development defaults to SQLite. Alembic migrations create members, member sessions, member tokens, admin sessions, system settings and audit events.
+PostgreSQL is intended for staging/production. Set `DATABASE_URL` in a private host environment; never commit credentials. Local development defaults to SQLite. Alembic migrations create members, member sessions, member tokens, admin sessions, system settings, audit events, catalog packages and member orders.
 
 ```bash
 cp .env.example .env
