@@ -114,6 +114,10 @@ def test_admin_settings_are_protected_and_audited(client,monkeypatch):
     settings=client.get("/api/admin/settings")
     site=next(item for item in settings.json()["data"] if item["key"]=="site_name")
     assert site["value"]=="PionPerkasa VPN"
+    public=client.get("/api/public/settings").json()["data"]
+    assert public["site_name"]=="PionPerkasa VPN"
+    invalid=client.put("/api/admin/settings",json={"key":"logo_url","value":"javascript:alert(1)"},headers=headers)
+    assert invalid.status_code==422
     audit=client.get("/api/admin/audit")
     assert audit.status_code==200
     assert len(audit.json()["data"])==1
