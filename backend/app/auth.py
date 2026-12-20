@@ -498,7 +498,7 @@ def recovery(data: RecoveryInput, db: Session=Depends(get_db)):
         raw=issue_token(db,member,"password_reset")
         try:
             link=os.getenv("PUBLIC_SITE_URL","https://pionperkasa.my.id").rstrip("/")+"/member.html#reset_token="+raw
-            send_mail(member.email_normalized,"Pemulihan password PionPerkasa VPN","Tautan reset password: "+link+"\nToken berlaku "+str(TOKEN_MINUTES)+" menit.")
+            send_mail(member.email_normalized,"Pemulihan password PionPerkasa VPN","Tautan reset password: "+link+"\nToken berlaku "+str(TOKEN_MINUTES)+" menit.",db)
         except Exception:
             # Generic response prevents email enumeration; operational error is logged server-side.
             pass
