@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from .database import get_db
-from .models import MemberOrder, PaymentIntent, PaymentEvent, WalletLedger
+from .models import Member, MemberOrder, PaymentIntent, PaymentEvent, WalletLedger
 from .auth import require_member, require_csrf, require_admin, now
 
 router = APIRouter()
@@ -34,6 +34,41 @@ def create_payment(data: PaymentCreate, request: Request, db: Session=Depends(ge
     intent=PaymentIntent(id=str(uuid4()),order_id=order.id,member_id=member.id,provider=data.provider,provider_reference=None,amount=order.price_amount_snapshot,currency=order.currency_snapshot,status="pending",checkout_url=None,expires_at=now()+timedelta(minutes=30),created_at=now(),paid_at=None)
     db.add(intent); db.commit()
     return {"data":{"payment_id":intent.id,"status":"pending","amount":intent.amount,"currency":intent.currency,"provider":intent.provider,"checkout_url":None,"provider_ready":False}}
+
+
+@router.post("/api/member/orders/{order_id}/wallet-pay")
+def pay_order_with_wallet(order_id: str, request: Request, db: Session=Depends(get_db)):
+    """Debit wallet once; VPN provisioning remains a separate, unintegrated step."""
+    require_csrf(request)
+    member=require_member(db,request)
+    db.scalar(select(Member).where(Member.id==member.id).with_for_update())
+    order=db.get(MemberOrder,order_id)
+    if not order or order.member_id!=member.id:
+        raise HTTPException(404,detail={"code":"ORDER_NOT_FOUND","message":"Order tidak ditemukan."})
+    kind="order_wallet_debit"
+    existing=db.scalar(select(WalletLedger).where(WalletLedger.kind==kind,WalletLedger.reference==order.id))
+    if existing:
+        return {"data":{"order_id":order.id,"status":order.status,"paid":True,"duplicate":True,"provisioning_status":"not_integrated","message":"Order sudah dibayar. Provisioning VPN belum terhubung."}}
+    if order.status!="awaiting_payment":
+        raise HTTPException(409,detail={"code":"ORDER_NOT_PAYABLE","message":"Order harus berstatus awaiting_payment setelah review admin."})
+    entries=db.scalars(select(WalletLedger).where(WalletLedger.member_id==member.id)).all()
+    balance=sum(row.amount_delta for row in entries)
+    if order.price_amount_snapshot<=0:
+        raise HTTPException(409,detail={"code":"INVALID_ORDER_AMOUNT","message":"Nominal order tidak valid."})
+    if balance<order.price_amount_snapshot:
+        raise HTTPException(409,detail={"code":"WALLET_INSUFFICIENT_FUNDS","message":"Saldo wallet tidak cukup.","balance":balance,"required":order.price_amount_snapshot})
+    db.add(WalletLedger(id=str(uuid4()),member_id=member.id,amount_delta=-order.price_amount_snapshot,currency=order.currency_snapshot,kind=kind,reference=order.id,created_at=now()))
+    order.status="paid"; order.updated_at=now()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        winner=db.scalar(select(WalletLedger).where(WalletLedger.kind==kind,WalletLedger.reference==order.id))
+        if winner:
+            refreshed=db.get(MemberOrder,order.id)
+            return {"data":{"order_id":order.id,"status":refreshed.status,"paid":True,"duplicate":True,"provisioning_status":"not_integrated","message":"Order sudah dibayar. Provisioning VPN belum terhubung."}}
+        raise
+    return {"data":{"order_id":order.id,"status":"paid","paid":True,"duplicate":False,"provisioning_status":"not_integrated","message":"Pembayaran wallet berhasil. Pembuatan akun VPN belum terintegrasi dan tidak otomatis dilakukan."}}
 
 @router.get("/api/member/payments")
 def list_payments(request: Request, db: Session=Depends(get_db)):
