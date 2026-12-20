@@ -6,7 +6,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML_FILES = list(ROOT.glob("*.html"))
-PATTERN = re.compile(r"<script\\b(?![^>]*\\bsrc=)[^>]*>(.*?)</script>", re.I | re.S)
+PATTERN = re.compile(r"<script\b(?![^>]*\bsrc=)[^>]*>(.*?)</script>", re.I | re.S)
 
 def main():
     checked = 0
