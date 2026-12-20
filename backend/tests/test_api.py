@@ -397,3 +397,49 @@ def test_wallet_order_payment_debits_once_and_does_not_claim_provisioning(client
     assert wallet["balance"]==25000
     assert len([x for x in wallet["entries"] if x["kind"]=="order_wallet_debit" and x["reference"]==oid])==1
     admin.close()
+
+
+def test_provisioning_worker_no_adapter_leaves_job_queued(client):
+    from app.models import Member, CatalogPackage, MemberOrder, ProvisioningJob, utcnow
+    from app.provisioning_worker import run_one
+    db=next(app.dependency_overrides[get_db]())
+    member=Member(id="worker-member-1",email_normalized="worker@example.com",display_name="Worker",password_hash="x",status="active")
+    package=CatalogPackage(id="worker-package-1",name="Worker Package",description="",price_amount=10000,currency="IDR",active=True)
+    order=MemberOrder(id="worker-order-1",member_id=member.id,package_id=package.id,order_type="purchase",status="paid",note="",package_name_snapshot=package.name,price_amount_snapshot=package.price_amount,currency_snapshot="IDR")
+    job=ProvisioningJob(id="worker-job-1",order_id=order.id,status="queued",attempts=0,created_at=utcnow(),updated_at=utcnow())
+    db.add_all([member,package,order,job]); db.commit()
+    factory=db.get_bind()
+    TestingSession=sessionmaker(bind=factory,autoflush=False,autocommit=False)
+    db.close()
+    result=run_one(TestingSession,None)
+    assert result["status"]=="adapter_not_configured"
+    check=TestingSession()
+    assert check.get(ProvisioningJob,"worker-job-1").status=="queued"
+    check.close()
+
+
+def test_provisioning_worker_reconciles_or_provisions_and_records_result(client):
+    from app.models import Member, CatalogPackage, MemberOrder, ProvisioningJob, utcnow
+    from app.provisioning_worker import run_one
+    from app.provisioning_adapter import ProvisioningResult
+    db=next(app.dependency_overrides[get_db]())
+    member=Member(id="worker-member-2",email_normalized="worker2@example.com",display_name="Worker",password_hash="x",status="active")
+    package=CatalogPackage(id="worker-package-2",name="Worker Package",description="",price_amount=10000,currency="IDR",active=True)
+    order=MemberOrder(id="worker-order-2",member_id=member.id,package_id=package.id,order_type="purchase",status="paid",note="",package_name_snapshot=package.name,price_amount_snapshot=package.price_amount,currency_snapshot="IDR")
+    job=ProvisioningJob(id="worker-job-2",order_id=order.id,status="queued",attempts=0,created_at=utcnow(),updated_at=utcnow())
+    db.add_all([member,package,order,job]); db.commit()
+    TestingSession=sessionmaker(bind=db.get_bind(),autoflush=False,autocommit=False); db.close()
+    class Adapter:
+        def __init__(self): self.provision_calls=0
+        def lookup(self,job_id): return None
+        def provision(self,request):
+            self.provision_calls+=1
+            return ProvisioningResult(external_account_id="panel-account-abc",expires_at="2027-01-21T00:00:00Z")
+    adapter=Adapter()
+    result=run_one(TestingSession,adapter)
+    assert result["status"]=="succeeded" and adapter.provision_calls==1
+    check=TestingSession(); saved=check.get(ProvisioningJob,"worker-job-2")
+    assert saved.status=="succeeded" and saved.attempts==1
+    assert saved.external_account_id=="panel-account-abc"
+    assert saved.provisioned_expires_at=="2027-01-21T00:00:00Z"
+    check.close()
