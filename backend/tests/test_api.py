@@ -76,7 +76,7 @@ def test_login_attempts_are_throttled(client):
     for _ in range(10):
         response=client.post("/api/auth/login",json=payload,headers=csrf_headers(client,"/api/auth/session"))
         assert response.status_code==401
-    response=client.post("/api/auth/login",json=payload)
+    response=client.post("/api/auth/login",json=payload,headers=csrf_headers(client,"/api/auth/session"))
     assert response.status_code==429
     assert response.json()["error"]["code"]=="LOGIN_RATE_LIMIT"
 
@@ -129,7 +129,7 @@ def test_admin_can_publish_package_to_public_catalog(client,monkeypatch):
     from argon2 import PasswordHasher
     monkeypatch.setenv("ADMIN_EMAIL","root@example.com")
     monkeypatch.setenv("ADMIN_PASSWORD_HASH",PasswordHasher().hash("strong-test-admin-password"))
-    login=client.post("/api/admin/auth/login",json={"email":"root@example.com","password":"strong-test-admin-password"})
+    login=client.post("/api/admin/auth/login",json={"email":"root@example.com","password":"strong-test-admin-password"},headers=csrf_headers(client,"/api/admin/auth/session"))
     assert login.status_code==200
     csrf=client.get("/api/admin/auth/session").json()["data"]["csrf_token"]
     headers={"X-CSRF-Token":csrf,"Origin":"https://pionperkasa.my.id"}
