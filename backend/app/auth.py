@@ -326,7 +326,7 @@ def admin_update_setting(data: SettingInput, request: Request, db: Session=Depen
 def admin_audit(request: Request, db: Session=Depends(get_db), limit: int=100, offset: int=0):
     require_admin(db,request); limit=max(1,min(limit,100)); offset=max(0,offset)
     rows=db.scalars(select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(limit).offset(offset)).all()
-    return {"data":[{"id":r.id,"actor":r.actor,"action":r.action,"target":r.target,"details":json.loads(r.details),"created_at":r.created_at.isoformat()} for r in rows],
+    return {"data":[{"id":r.id,"actor":r.actor,"action":r.action,"target":r.target,"details":json.dumps(json.loads(r.details),ensure_ascii=False),"created_at":r.created_at.isoformat()} for r in rows],
         "meta":{"limit":limit,"offset":offset,"total":db.query(AuditEvent).count()}}
 
 @router.get("/api/member/profile")
