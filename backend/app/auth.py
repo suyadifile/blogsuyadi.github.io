@@ -159,8 +159,7 @@ def register(data: RegisterInput, db: Session=Depends(get_db)):
     raw=issue_token(db,member,"verify_email")
     try:
         link=os.getenv("PUBLIC_SITE_URL","https://pionperkasa.my.id").rstrip("/")+"/member.html#verify_token="+raw
-        send_mail(email,"Verifikasi akun PionPerkasa VPN","Buka tautan untuk verifikasi email: "+link+"
-Token berlaku "+str(TOKEN_MINUTES)+" menit.")
+        send_mail(email,"Verifikasi akun PionPerkasa VPN","Buka tautan untuk verifikasi email: "+link+"\nToken berlaku "+str(TOKEN_MINUTES)+" menit.")
     except Exception:
         db.delete(member); db.commit()
         raise
@@ -383,8 +382,7 @@ def recovery(data: RecoveryInput, db: Session=Depends(get_db)):
         raw=issue_token(db,member,"password_reset")
         try:
             link=os.getenv("PUBLIC_SITE_URL","https://pionperkasa.my.id").rstrip("/")+"/member.html#reset_token="+raw
-            send_mail(member.email_normalized,"Pemulihan password PionPerkasa VPN","Tautan reset password: "+link+"
-Token berlaku "+str(TOKEN_MINUTES)+" menit.")
+            send_mail(member.email_normalized,"Pemulihan password PionPerkasa VPN","Tautan reset password: "+link+"\nToken berlaku "+str(TOKEN_MINUTES)+" menit.")
         except Exception:
             # Generic response prevents email enumeration; operational error is logged server-side.
             pass
