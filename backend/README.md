@@ -6,10 +6,10 @@ Backend service for the separate API VPS behind the GitHub Pages frontend. **Not
 
 - `GET /health`: health only.
 - `GET /api/public/catalog`: active package catalog populated through admin CRUD; starts empty until owner enters approved products/prices.
-- Admin package catalog create/update and audit; member order request/history with snapshot price and pending-review state; admin order status review.
+- Admin package catalog create/update and audit; member order request/history with snapshot price and admin review; member wallet payment for `awaiting_payment` orders with balance validation and unique-ledger idempotency. Wallet-paid orders become `paid`; this is **not** proof of VPN account provisioning.
 - Member registration, email verification, Argon2id password login, backend-managed session, logout, recovery request and password-reset token route.
 - Admin login/session/logout with standard email/password and Argon2id hash configured in environment. **Admin MFA/OTP/WebAuthn is intentionally not required.**
-- Unimplemented commerce, wallet, member account, payment and VPN provisioning APIs return HTTP 501 rather than fake success.
+- Manual QRIS top-up submissions are reviewed by admin; wallet is credited only after approval. Wallet payment endpoint: `POST /api/member/orders/{order_id}/wallet-pay`. Paid orders are not automatically provisioned; no Xray/VPN adapter or provisioning worker is connected yet.
 
 ## Database and migrations
 
@@ -65,8 +65,8 @@ For an isolated staging deployment using Docker Compose, see the repository root
 3. Configure exact HTTPS frontend origins; never use wildcard CORS with credentialed cookies.
 4. Complete admin provisioning, role hierarchy, admin mutation audit and login/security audit. Admin login remains standard password-only; no MFA.
 5. Confirm approved catalog terms/prices and add idempotent order lifecycle, wallet and billing rules.
-6. Payment must be confirmed by provider-signed webhook, replay protection and reconciliation; browser redirects are not proof of payment.
-7. VPN provisioning must use an isolated adapter/job queue, idempotency, safe retries, expiry handling and audit logs. Do not expose panel credentials to frontend.
+6. Manual QRIS top-ups are credited only after admin checks the transfer against bank/e-wallet records. Automated gateway payments require provider-signed webhook, replay protection and reconciliation; browser redirects are not proof of payment.
+7. VPN provisioning must use an isolated adapter/job queue, idempotency, safe retries, expiry handling and audit logs. The wallet endpoint currently stops at `paid`; implement an atomic provisioning outbox/job record and worker before calling any VPN panel. Keep credentials server-side; never expose panel credentials to frontend. A real adapter needs documented panel/API details, test endpoint and explicitly scoped staging credentials.
 8. Implement actual Cloudflare SSL/DNS actions, cache cleanup and plugin registry/adapter lifecycle only with appropriate secret scope and review.
 9. Keep secrets in VPS environment/secret storage; never commit `.env`.
 10. Deploy to staging, test cookie/CORS/CSRF/session lifecycle, backups/restore, and review before production.
