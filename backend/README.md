@@ -84,24 +84,28 @@ Members can read their own job state at
 `GET /api/member/orders/{order_id}/provisioning`; admins can inspect the
 read-only queue at `GET /api/admin/provisioning/jobs`.
 
-This is queue persistence and API visibility only—not a running worker or VPN
-account creation. `app/provisioning_adapter.py` defines the contract for a
-future panel adapter. No panel API, credentials, account provisioning, retry
-worker, reconciliation, or expiry automation is configured. Jobs remain queued
-until a verified adapter and worker are implemented and deployed.
+This is queue persistence and API visibility, not VPN account creation.
+`app/provisioning_adapter.py` defines the contract for a future panel adapter.
+No panel API or credentials are configured and no account is provisioned by the
+API process. Jobs remain queued until a verified adapter and separately run
+worker are configured.
 
 
 ## Worker execution boundary
 
 `app/provisioning_worker.py` provides a callable single-job worker core. It
-claims a queued row with a conditional database update, increments attempts,
-reconciles via adapter lookup before attempting create, stores a bounded
-external account reference on success, and requeues failures up to a retry
-limit (then marks them failed). Error persistence stores only exception type,
-not raw exception messages, to avoid leaking panel credentials or personal data.
+recovers expired `processing` leases (requeueing below the retry limit and
+failing exhausted jobs), claims the oldest queued job with a database-side
+atomic update and `RETURNING`, increments attempts, and reconciles via adapter
+lookup before attempting create. On success it stores a bounded external
+account reference and expiry value; adapter failures are requeued up to the
+retry limit. Error persistence stores only exception type, not raw exception
+messages, to avoid leaking panel credentials or personal data.
 
 The worker is not started by FastAPI and is not a production daemon yet. Calling
-it without an adapter is a safe no-op that leaves the job queued. A production
-deployment still requires a verified, idempotent panel adapter, stale
-`processing` job recovery/lease policy, scheduler/service supervision,
-operational monitoring, and integration/E2E tests against an isolated test panel.
+it without an adapter is a safe no-op that leaves the job queued. The database
+claim is designed to prevent duplicate claims, but multi-process concurrency
+and crash-window behavior still need dedicated integration/load testing. A
+production deployment still requires a verified, idempotent panel adapter,
+scheduler/service supervision, operational monitoring, and integration/E2E
+tests against an isolated test panel.
