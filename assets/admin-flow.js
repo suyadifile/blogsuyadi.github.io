@@ -98,7 +98,7 @@
     routes.forEach(route => load(route));
   }
 
-  global.PionPerkasaAdminApi = Object.freeze({ loadAll: boot, load });
+  global.addEventListener("pionperkasa-session-change", event => { if (event.detail && event.detail.authenticated) boot(); });\n  global.PionPerkasaAdminApi = Object.freeze({ loadAll: boot, load });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })(window);
