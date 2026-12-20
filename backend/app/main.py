@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db, SessionLocal
 from app.models import Member, MemberSession, MemberToken
+from app.rate_limit import enforce_rate_limit
 
 SESSION_COOKIE = "pp_member_session"
 SESSION_HOURS = 24
@@ -171,7 +172,8 @@ def health():
 
 
 @app.post("/api/auth/register", status_code=201)
-def register(payload: RegisterInput, db: Session = Depends(get_db)):
+def register(payload: RegisterInput, request: Request, db: Session = Depends(get_db)):
+    enforce_rate_limit(request, db, 'register', 5, 3600)
     if not smtp_is_ready(db):
         return JSONResponse(status_code=503, content={"error":{"code":"EMAIL_DELIVERY_UNAVAILABLE","message":"SMTP verifikasi belum dikonfigurasi; pendaftaran belum tersedia."}})
     if db.scalar(select(Member).where(Member.email_normalized == payload.email)):
@@ -192,7 +194,8 @@ def register(payload: RegisterInput, db: Session = Depends(get_db)):
     return {"data":{"id":member.id,"email":member.email_normalized,"display_name":member.display_name,"status":member.status},"message":"Registrasi tercatat. Periksa inbox/spam untuk tautan verifikasi."}
 
 @app.post("/api/auth/verify-email")
-def verify_email(payload: TokenInput, db: Session = Depends(get_db)):
+def verify_email(payload: TokenInput, request: Request, db: Session = Depends(get_db)):
+    enforce_rate_limit(request, db, 'verify_email', 20, 600)
     token = db.scalar(select(MemberToken).where(MemberToken.token_hash == token_digest(payload.token), MemberToken.purpose == "email_verification"))
     if not token or token.consumed_at: return JSONResponse(status_code=400, content={"error":{"code":"INVALID_OR_USED_TOKEN","message":"Token tidak valid atau sudah digunakan."}})
     expiry = token.expires_at.replace(tzinfo=timezone.utc) if token.expires_at.tzinfo is None else token.expires_at
@@ -205,7 +208,8 @@ def verify_email(payload: TokenInput, db: Session = Depends(get_db)):
     return {"data":{"verified":True},"message":"Email berhasil diverifikasi. Silakan login."}
 
 @app.post("/api/auth/resend-verification")
-def resend_verification(payload: EmailInput, db: Session = Depends(get_db)):
+def resend_verification(payload: EmailInput, request: Request, db: Session = Depends(get_db)):
+    enforce_rate_limit(request, db, 'resend_verification', 5, 3600)
     generic = {"data":{"accepted":True},"message":"Jika akun perlu verifikasi, email akan dikirim."}
     member = db.scalar(select(Member).where(Member.email_normalized == payload.email))
     if not member or member.status != "pending_verification" or not smtp_is_ready(db): return generic
@@ -216,7 +220,8 @@ def resend_verification(payload: EmailInput, db: Session = Depends(get_db)):
     return generic
 
 @app.post("/api/auth/forgot-password")
-def forgot_password(payload: EmailInput, db: Session = Depends(get_db)):
+def forgot_password(payload: EmailInput, request: Request, db: Session = Depends(get_db)):
+    enforce_rate_limit(request, db, 'forgot_password', 5, 3600)
     generic = {"data":{"accepted":True},"message":"Jika email terdaftar, instruksi reset akan dikirim."}
     member = db.scalar(select(Member).where(Member.email_normalized == payload.email))
     if not member or member.status != "active" or not smtp_is_ready(db): return generic
@@ -227,7 +232,8 @@ def forgot_password(payload: EmailInput, db: Session = Depends(get_db)):
     return generic
 
 @app.post("/api/auth/reset-password")
-def reset_password(payload: ResetPasswordInput, db: Session = Depends(get_db)):
+def reset_password(payload: ResetPasswordInput, request: Request, db: Session = Depends(get_db)):
+    enforce_rate_limit(request, db, 'reset_password', 10, 3600)
     token = db.scalar(select(MemberToken).where(MemberToken.token_hash == token_digest(payload.token), MemberToken.purpose == "password_reset"))
     if not token or token.consumed_at: return JSONResponse(status_code=400, content={"error":{"code":"INVALID_OR_USED_TOKEN","message":"Token reset tidak valid atau sudah digunakan."}})
     expiry = token.expires_at.replace(tzinfo=timezone.utc) if token.expires_at.tzinfo is None else token.expires_at
@@ -241,6 +247,7 @@ def reset_password(payload: ResetPasswordInput, db: Session = Depends(get_db)):
     return {"data":{"password_reset":True},"message":"Password diubah dan seluruh sesi lama dicabut."}
 @app.post("/api/auth/login")
 def login(payload: LoginInput, request: Request, response: Response, db: Session = Depends(get_db)):
+    enforce_rate_limit(request, db, 'member_login', 10, 600)
     email = payload.email.strip().lower()
     member = db.scalar(select(Member).where(Member.email_normalized == email))
     # Same response for unknown email and wrong password to reduce account enumeration.
