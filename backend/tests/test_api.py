@@ -158,7 +158,7 @@ def test_member_register_verify_login_and_logout_lifecycle(client,monkeypatch):
     sent=[]
     monkeypatch.setenv("SMTP_HOST","smtp.test.invalid")
     monkeypatch.setenv("SMTP_FROM","noreply@pionperkasa.test")
-    monkeypatch.setattr("app.auth.send_mail",lambda to,subject,body:sent.append(body))
+    monkeypatch.setattr("app.auth.send_mail",lambda to,subject,body,db=None:sent.append(body))
     register=client.post("/api/auth/register",json={"display_name":"Member Test","email":"member@example.com","password":"very-strong-member-password"})
     assert register.status_code==200
     assert len(sent)==1
@@ -181,7 +181,7 @@ def test_password_recovery_resets_password_and_revokes_sessions(client,monkeypat
     sent=[]
     monkeypatch.setenv("SMTP_HOST","smtp.test.invalid")
     monkeypatch.setenv("SMTP_FROM","noreply@pionperkasa.test")
-    monkeypatch.setattr("app.auth.send_mail",lambda to,subject,body:sent.append(body))
+    monkeypatch.setattr("app.auth.send_mail",lambda to,subject,body,db=None:sent.append(body))
     client.post("/api/auth/register",json={"display_name":"Recovery Test","email":"recovery@example.com","password":"old-very-strong-password"})
     verify_token=sent[0].split("#verify_token=")[1].split()[0]
     assert client.post("/api/auth/verify-email",json={"token":verify_token}).status_code==200
@@ -219,7 +219,7 @@ def test_member_order_request_uses_active_catalog_and_is_owned(client,monkeypatc
     sent=[]
     monkeypatch.setenv("SMTP_HOST","smtp.test.invalid")
     monkeypatch.setenv("SMTP_FROM","noreply@pionperkasa.test")
-    monkeypatch.setattr("app.auth.send_mail",lambda to,subject,body:sent.append(body))
+    monkeypatch.setattr("app.auth.send_mail",lambda to,subject,body,db=None:sent.append(body))
     admin=TestClient(app,base_url="https://testserver")
     monkeypatch.setenv("ADMIN_EMAIL","root@example.com")
     monkeypatch.setenv("ADMIN_PASSWORD_HASH",PasswordHasher().hash("strong-test-admin-password"))
@@ -287,7 +287,7 @@ def test_manual_qris_topup_credits_wallet_once_after_admin_approval(client,monke
     sent=[]
     monkeypatch.setenv("SMTP_HOST","smtp.test.invalid")
     monkeypatch.setenv("SMTP_FROM","noreply@pionperkasa.test")
-    monkeypatch.setattr("app.auth.send_mail",lambda to,subject,body:sent.append(body))
+    monkeypatch.setattr("app.auth.send_mail",lambda to,subject,body,db=None:sent.append(body))
     monkeypatch.setenv("ADMIN_EMAIL","root@example.com")
     monkeypatch.setenv("ADMIN_PASSWORD_HASH",PasswordHasher().hash("strong-test-admin-password"))
 
