@@ -22,8 +22,6 @@ def override_db():
     db=TestingSessionLocal()
     try: yield db
     finally: db.close()
-app.dependency_overrides[get_db]=override_db
-Base.metadata.create_all(engine)
 client=TestClient(app,headers={"Origin":"http://testserver"})
 admin_auth.cfg.admin_settings_encryption_key=Fernet.generate_key().decode()
 admin_auth.cfg.session_cookie_secure=False
