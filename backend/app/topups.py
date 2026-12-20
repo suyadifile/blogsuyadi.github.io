@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from .database import get_db
 from .models import QRISTopUp, WalletLedger, AuditEvent
@@ -53,11 +53,19 @@ def admin_topups(request:Request,db:Session=Depends(get_db)):
 def review_topup(topup_id:str,data:ReviewInput,request:Request,db:Session=Depends(get_db)):
     require_csrf(request); admin=require_admin(db,request); row=db.get(QRISTopUp,topup_id)
     if not row: raise HTTPException(404,detail={"code":"TOPUP_NOT_FOUND","message":"Konfirmasi top-up tidak ditemukan."})
-    if row.status!="pending": raise HTTPException(409,detail={"code":"TOPUP_ALREADY_REVIEWED","message":"Top-up sudah diproses; tidak bisa dikreditkan ulang."})
-    row.status=data.status; row.admin_note=data.admin_note.strip(); row.reviewed_by=admin.email if hasattr(admin,"email") else str(admin.id); row.reviewed_at=now()
+    # Atomic compare-and-set prevents two admins from approving the same pending
+    # top-up concurrently. Only the transaction that changes pending -> reviewed
+    # may create the wallet ledger credit.
+    reviewer=admin.email if hasattr(admin,"email") else str(admin.id)
+    reviewed_at=now()
+    result=db.execute(update(QRISTopUp).where(QRISTopUp.id==topup_id,QRISTopUp.status=="pending").values(
+        status=data.status,admin_note=data.admin_note.strip(),reviewed_by=reviewer,reviewed_at=reviewed_at))
+    if result.rowcount!=1:
+        db.rollback()
+        raise HTTPException(409,detail={"code":"TOPUP_ALREADY_REVIEWED","message":"Top-up sudah diproses oleh admin lain; saldo tidak dikreditkan ulang."})
     if data.status=="approved":
-        db.add(WalletLedger(id=str(uuid4()),member_id=row.member_id,amount_delta=row.amount,currency="IDR",kind="qris_topup_credit",reference=row.id,created_at=now()))
-    db.add(AuditEvent(id=str(uuid4()),actor=row.reviewed_by,action="qris_topup_"+data.status,target=row.id,details=json.dumps({"amount":row.amount,"member_id":row.member_id,"note":row.admin_note}),created_at=now()))
+        db.add(WalletLedger(id=str(uuid4()),member_id=row.member_id,amount_delta=row.amount,currency="IDR",kind="qris_topup_credit",reference=row.id,created_at=reviewed_at))
+    db.add(AuditEvent(id=str(uuid4()),actor=reviewer,action="qris_topup_"+data.status,target=row.id,details=json.dumps({"amount":row.amount,"member_id":row.member_id,"note":data.admin_note.strip()}),created_at=reviewed_at))
     db.commit()
-    return {"data":{"id":row.id,"status":row.status,"credited_amount":row.amount if row.status=="approved" else 0,"message":"Top-up disetujui dan saldo dikreditkan." if row.status=="approved" else "Top-up ditolak."}}
+    return {"data":{"id":row.id,"status":data.status,"credited_amount":row.amount if data.status=="approved" else 0,"message":"Top-up disetujui dan saldo dikreditkan." if data.status=="approved" else "Top-up ditolak."}}
 
