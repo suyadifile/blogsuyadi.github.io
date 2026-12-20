@@ -57,7 +57,9 @@ def pay_order_with_wallet(order_id: str, request: Request, db: Session=Depends(g
         raise HTTPException(409,detail={"code":"INVALID_ORDER_AMOUNT","message":"Nominal order tidak valid."})
     if balance<order.price_amount_snapshot:
         raise HTTPException(409,detail={"code":"WALLET_INSUFFICIENT_FUNDS","message":"Saldo wallet tidak cukup.","balance":balance,"required":order.price_amount_snapshot})
-    job=ProvisioningJob(id=str(uuid4()),order_id=order.id,status="queued",attempts=0,created_at=now(),updated_at=now())\n    db.add(job)\n    db.add(WalletLedger(id=str(uuid4()),member_id=member.id,amount_delta=-order.price_amount_snapshot,currency=order.currency_snapshot,kind=kind,reference=order.id,created_at=now()))
+    job=ProvisioningJob(id=str(uuid4()),order_id=order.id,status="queued",attempts=0,created_at=now(),updated_at=now())
+    db.add(job)
+    db.add(WalletLedger(id=str(uuid4()),member_id=member.id,amount_delta=-order.price_amount_snapshot,currency=order.currency_snapshot,kind=kind,reference=order.id,created_at=now()))
     order.status="paid"; order.updated_at=now()
     try:
         db.commit()
