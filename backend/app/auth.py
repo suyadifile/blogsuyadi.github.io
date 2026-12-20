@@ -13,7 +13,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, InvalidHashError
 from cryptography.fernet import Fernet
 from .database import get_db
-from .models import Member, MemberSession, MemberToken, AdminSession, SystemSetting, AuditEvent
+from .models import Member, MemberSession, MemberToken, AdminSession, SystemSetting, AuditEvent, CatalogPackage, MemberOrder
 
 router = APIRouter()
 hasher = PasswordHasher()
@@ -178,6 +178,21 @@ def login(data: LoginInput, request: Request, response: Response, db: Session=De
     new_session(db,member,request,response)
     return {"data":{"authenticated":True,"display_name":member.display_name,"email":member.email_normalized,"role":"member"}}
 
+class CatalogInput(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    description: str = Field(default="", max_length=1500)
+    price_amount: int = Field(ge=0, le=1000000000)
+    currency: str = Field(default="IDR", min_length=3, max_length=3)
+    active: bool = False
+
+class OrderInput(BaseModel):
+    package_id: str = Field(min_length=1, max_length=36)
+    order_type: str = Field(pattern="^(purchase|trial)$")
+    note: str = Field(default="", max_length=1000)
+
+class OrderStatusInput(BaseModel):
+    status: str = Field(pattern="^(awaiting_payment|rejected|cancelled)$")
+
 class SettingInput(BaseModel):
     key: str = Field(min_length=1, max_length=80)
     value: str | bool = Field(max_length=4096)
@@ -195,6 +210,74 @@ def encryption():
         raise HTTPException(503,detail={"code":"SECRET_STORE_NOT_CONFIGURED","message":"Encryption key untuk secret settings belum dikonfigurasi."})
     try: return Fernet(key.encode())
     except Exception: raise HTTPException(503,detail={"code":"SECRET_STORE_INVALID","message":"Encryption key secret settings tidak valid."})
+
+@router.get("/api/public/catalog")
+def public_catalog(db: Session=Depends(get_db)):
+    rows=db.scalars(select(CatalogPackage).where(CatalogPackage.active.is_(True)).order_by(CatalogPackage.name)).all()
+    return {"data":[{"id":p.id,"name":p.name,"description":p.description,"price":p.price_amount,"currency":p.currency,
+        "price_label":p.currency+" "+format(p.price_amount,",").replace(",",".")} for p in rows],"meta":{"count":len(rows),"configured":bool(rows)}}
+
+@router.get("/api/admin/catalog")
+def admin_catalog(request: Request, db: Session=Depends(get_db)):
+    require_admin(db,request)
+    rows=db.scalars(select(CatalogPackage).order_by(CatalogPackage.created_at.desc())).all()
+    return {"data":[{"id":p.id,"name":p.name,"description":p.description,"price_amount":p.price_amount,"currency":p.currency,"active":p.active,"created_at":p.created_at.isoformat()} for p in rows]}
+
+@router.post("/api/admin/catalog")
+def admin_create_catalog(data: CatalogInput, request: Request, db: Session=Depends(get_db)):
+    require_admin(db,request); require_csrf(request)
+    currency=data.currency.upper()
+    package=CatalogPackage(id=str(uuid4()),name=data.name.strip(),description=data.description.strip(),price_amount=data.price_amount,
+        currency=currency,active=data.active,created_at=now(),updated_at=now())
+    db.add(package); db.add(AuditEvent(id=str(uuid4()),actor=os.getenv("ADMIN_EMAIL","admin"),action="catalog.created",target=package.id,
+        details=json.dumps({"name":package.name,"active":package.active,"currency":currency},ensure_ascii=False),created_at=now())); db.commit()
+    return {"data":{"id":package.id,"name":package.name,"active":package.active,"created":True}}
+
+@router.put("/api/admin/catalog/{package_id}")
+def admin_update_catalog(package_id: str, data: CatalogInput, request: Request, db: Session=Depends(get_db)):
+    require_admin(db,request); require_csrf(request)
+    package=db.get(CatalogPackage,package_id)
+    if not package: raise HTTPException(404,detail={"code":"PACKAGE_NOT_FOUND","message":"Paket tidak ditemukan."})
+    package.name=data.name.strip(); package.description=data.description.strip(); package.price_amount=data.price_amount; package.currency=data.currency.upper(); package.active=data.active; package.updated_at=now()
+    db.add(AuditEvent(id=str(uuid4()),actor=os.getenv("ADMIN_EMAIL","admin"),action="catalog.updated",target=package.id,
+        details=json.dumps({"active":package.active,"currency":package.currency},ensure_ascii=False),created_at=now())); db.commit()
+    return {"data":{"id":package.id,"name":package.name,"active":package.active,"updated":True}}
+
+@router.get("/api/member/orders")
+def member_orders(request: Request, db: Session=Depends(get_db)):
+    member=require_member(db,request)
+    rows=db.scalars(select(MemberOrder).where(MemberOrder.member_id==member.id).order_by(MemberOrder.created_at.desc())).all()
+    return {"data":[{"id":o.id,"package_id":o.package_id,"package_name":o.package_name_snapshot,"order_type":o.order_type,"status":o.status,
+        "price_amount":o.price_amount_snapshot,"currency":o.currency_snapshot,"note":o.note,"created_at":o.created_at.isoformat()} for o in rows]}
+
+@router.post("/api/member/orders")
+def member_create_order(data: OrderInput, request: Request, db: Session=Depends(get_db)):
+    member=require_member(db,request); require_csrf(request)
+    package=db.get(CatalogPackage,data.package_id)
+    if not package or not package.active: raise HTTPException(409,detail={"code":"PACKAGE_UNAVAILABLE","message":"Paket tidak aktif atau tidak tersedia."})
+    order=MemberOrder(id=str(uuid4()),member_id=member.id,package_id=package.id,order_type=data.order_type,status="pending_review",
+        note=data.note.strip(),package_name_snapshot=package.name,price_amount_snapshot=package.price_amount,currency_snapshot=package.currency,
+        created_at=now(),updated_at=now())
+    db.add(order); db.commit()
+    return {"data":{"request_id":order.id,"status":order.status,"message":"Permintaan tercatat dan menunggu review admin. Pembayaran dan provisioning belum otomatis."}}
+
+@router.get("/api/admin/orders")
+def admin_orders(request: Request, db: Session=Depends(get_db), limit: int=100, offset: int=0):
+    require_admin(db,request); limit=max(1,min(limit,100)); offset=max(0,offset)
+    rows=db.scalars(select(MemberOrder).order_by(MemberOrder.created_at.desc()).limit(limit).offset(offset)).all()
+    return {"data":[{"id":o.id,"member_id":o.member_id,"package_id":o.package_id,"package_name":o.package_name_snapshot,"order_type":o.order_type,
+        "status":o.status,"price_amount":o.price_amount_snapshot,"currency":o.currency_snapshot,"created_at":o.created_at.isoformat()} for o in rows],
+        "meta":{"limit":limit,"offset":offset,"total":db.query(MemberOrder).count()}}
+
+@router.put("/api/admin/orders/{order_id}")
+def admin_update_order(order_id: str, data: OrderStatusInput, request: Request, db: Session=Depends(get_db)):
+    require_admin(db,request); require_csrf(request)
+    order=db.get(MemberOrder,order_id)
+    if not order: raise HTTPException(404,detail={"code":"ORDER_NOT_FOUND","message":"Order tidak ditemukan."})
+    order.status=data.status; order.updated_at=now()
+    db.add(AuditEvent(id=str(uuid4()),actor=os.getenv("ADMIN_EMAIL","admin"),action="order.status_updated",target=order.id,
+        details=json.dumps({"status":data.status},ensure_ascii=False),created_at=now())); db.commit()
+    return {"data":{"id":order.id,"status":order.status,"updated":True}}
 
 @router.get("/api/public/settings")
 def public_settings(db: Session=Depends(get_db)):
