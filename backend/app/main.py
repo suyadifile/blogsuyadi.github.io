@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import text
 from .database import engine
-from .auth import router as auth_router
+from .auth import router as auth_router\nfrom .payments import router as payments_router
 
 
 class Settings(BaseSettings):
@@ -26,7 +26,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "X-CSRF-Token", "Idempotency-Key"],
 )
-app.include_router(auth_router)
+app.include_router(auth_router)\napp.include_router(payments_router)
 
 
 @app.exception_handler(HTTPException)
