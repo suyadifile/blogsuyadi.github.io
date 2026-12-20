@@ -61,13 +61,14 @@ For an isolated staging deployment using Docker Compose, see the repository root
 ## Before staging or production
 
 1. Run migrations against a dedicated staging database and verify backup/restore.
-2. Add shared/durable rate limiting, abuse monitoring, password-reset UX and SMTP delivery integration tests.
+2. Load/concurrency test persistent throttling, add abuse monitoring, and run SMTP delivery tests with actual staging email.
 3. Configure exact HTTPS frontend origins; never use wildcard CORS with credentialed cookies.
-4. Complete admin provisioning, role checks, protected admin APIs, CSRF/origin validation for every mutation, and audit events. Admin login remains standard password-only; no MFA.
-5. Implement catalog, order, wallet and billing models only after package/pricing/business rules are approved.
-6. Payment must be confirmed by signed provider webhook and reconciliation; browser redirects are not proof of payment.
+4. Complete admin provisioning, role hierarchy, admin mutation audit and login/security audit. Admin login remains standard password-only; no MFA.
+5. Confirm approved catalog terms/prices and add idempotent order lifecycle, wallet and billing rules.
+6. Payment must be confirmed by provider-signed webhook, replay protection and reconciliation; browser redirects are not proof of payment.
 7. VPN provisioning must use an isolated adapter/job queue, idempotency, safe retries, expiry handling and audit logs. Do not expose panel credentials to frontend.
-8. Keep secrets in VPS environment/secret storage; never commit `.env`.
-9. Deploy to staging, test cookie/CORS/CSRF/session lifecycle, backups/restore, and review before production.
+8. Implement actual Cloudflare SSL/DNS actions, cache cleanup and plugin registry/adapter lifecycle only with appropriate secret scope and review.
+9. Keep secrets in VPS environment/secret storage; never commit `.env`.
+10. Deploy to staging, test cookie/CORS/CSRF/session lifecycle, backups/restore, and review before production.
 
 No VPS, live service, payment provider, or VPN panel has been modified or connected by this repository work.
