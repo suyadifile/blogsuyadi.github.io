@@ -46,7 +46,7 @@ def test_member_session_fails_closed(client):
 def test_login_rejects_unknown_account(client):
     response=client.post("/api/auth/login",json={"email":"missing@example.com","password":"long-not-real-password"})
     assert response.status_code==401
-    assert response.json()["detail"]["code"]=="LOGIN_FAILED"
+    assert response.json()["error"]["code"]=="LOGIN_FAILED"
 
 def test_registration_requires_configured_email_delivery(client):
     response=client.post("/api/auth/register",json={"display_name":"Test User","email":"test@example.com","password":"a-very-long-test-password"})
