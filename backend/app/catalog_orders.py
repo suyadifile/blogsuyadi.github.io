@@ -188,3 +188,29 @@ def member_orders(request: Request, db: Session = Depends(get_db)):
 def admin_orders(admin: AdminUser = Depends(require_admin), origin=Depends(require_admin_origin), db: Session = Depends(get_db)):
     orders=db.scalars(select(MemberOrder).order_by(MemberOrder.created_at.desc()).limit(500)).all()
     return {"data":[order_view(o) for o in orders]}
+
+
+@router.get("/api/member/orders/{order_id}")
+def member_order_detail(order_id: str, request: Request, db: Session = Depends(get_db)):
+    member = member_from_cookie(request, db)
+    if not member:
+        raise HTTPException(status_code=401, detail={"code":"AUTH_REQUIRED","message":"Login member diperlukan."})
+    order = db.scalar(select(MemberOrder).where(MemberOrder.id == order_id, MemberOrder.member_id == member.id))
+    if not order:
+        raise HTTPException(status_code=404, detail={"code":"ORDER_NOT_FOUND","message":"Order tidak ditemukan."})
+    return {"data": order_view(order)}
+
+
+@router.post("/api/member/orders/{order_id}/cancel")
+def cancel_member_order(order_id: str, request: Request, db: Session = Depends(get_db)):
+    member = member_from_cookie(request, db)
+    if not member:
+        raise HTTPException(status_code=401, detail={"code":"AUTH_REQUIRED","message":"Login member diperlukan."})
+    order = db.scalar(select(MemberOrder).where(MemberOrder.id == order_id, MemberOrder.member_id == member.id))
+    if not order:
+        raise HTTPException(status_code=404, detail={"code":"ORDER_NOT_FOUND","message":"Order tidak ditemukan."})
+    if order.status != "pending_payment":
+        raise HTTPException(status_code=409, detail={"code":"ORDER_NOT_CANCELLABLE","message":"Hanya order yang menunggu pembayaran yang dapat dibatalkan."})
+    order.status = "cancelled"
+    db.commit()
+    return {"data": order_view(order), "message":"Order dibatalkan. Tidak ada pembayaran yang diproses."}
