@@ -5,13 +5,14 @@ const api=global.PionPerkasaApi,ui=global.PionPerkasaApiUI,form=document.getElem
 if(!api||!ui||!form)return;
 const status=document.createElement("p");status.className="status-line small";status.setAttribute("role","status");form.prepend(status);
 const secretKeys=new Set(["payment_api_key","payment_webhook_secret","cloudflare_api_token"]);
+let secretStoreReady=false;
 function show(kind,message){ui.showState(status,kind,message);}
 async function load(){
  if(!api.isConfigured()){show("idle","Preview: API belum dikonfigurasi; settings tidak dibaca.");return;}
  if(!global.PionPerkasaSessionUI||!global.PionPerkasaSessionUI.isAuthenticated()){show("idle","Login admin diperlukan untuk memuat settings.");return;}
  show("loading","Memuat pengaturan tersimpan…");
  try{
-  const response=await api.get("/api/admin/settings"),items=response&&Array.isArray(response.data)?response.data:[];
+  const response=await api.get("/api/admin/settings"),items=response&&Array.isArray(response.data)?response.data:[];secretStoreReady=!!(response&&response.meta&&response.meta.secret_store_configured);
   items.forEach(item=>{
    const field=form.querySelector('[data-admin-setting="'+item.key+'"]');if(!field)return;
    if(secretKeys.has(item.key)){field.value="";field.placeholder=item.configured?"Tersimpan (masked). Isi jika ingin mengganti.":"Belum dikonfigurasi";return;}
@@ -26,7 +27,9 @@ form.addEventListener("submit",async event=>{
  event.preventDefault();
  if(!api.isConfigured()){show("error","API belum dikonfigurasi; pengaturan tidak disimpan.");return;}
  if(!global.PionPerkasaSessionUI||!global.PionPerkasaSessionUI.isAuthenticated()){show("error","Login admin diperlukan.");return;}
- const fields=[...form.querySelectorAll("[data-admin-setting]")],button=form.querySelector('button[type="submit"]');
+ const fields=[...form.querySelectorAll("[data-admin-setting]")];
+ if(fields.some(x=>secretKeys.has(x.dataset.adminSetting)&&x.value)&&!secretStoreReady){show("error","Secret store belum siap. Simpan pengaturan non-secret dahulu; secret tidak dikirim agar tidak terjadi penyimpanan parsial.");return;}
+ const button=form.querySelector('button[type="submit"]');
  ui.setBusy(button,true,"Menyimpan…");show("loading","Menyimpan pengaturan melalui API admin…");
  try{
   let saved=0;
