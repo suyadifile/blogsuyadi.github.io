@@ -18,8 +18,6 @@ def override_db():
     db=TestingSessionLocal()
     try:yield db
     finally:db.close()
-app.dependency_overrides[get_db]=override_db
-Base.metadata.create_all(engine)
 client=TestClient(app,headers={"Origin":"http://testserver"})
 admin_auth.cfg.api_allowed_origins="http://testserver"
 admin_auth.cfg.session_cookie_secure=False
