@@ -70,6 +70,15 @@ def run_one(session_factory: sessionmaker, adapter: VPNProvisioningAdapter | Non
         job = db.get(ProvisioningJob, job_id)
         order = db.get(MemberOrder, job.order_id) if job else None
         if not job or not order:
+            # A claimed job must never remain processing if its order is missing.
+            # Treat broken internal references as terminal data-integrity errors;
+            # do not send malformed requests to an external panel adapter.
+            if job:
+                job.status = "failed"
+                job.last_error = "job_order_missing"
+                job.completed_at = utcnow()
+                job.updated_at = utcnow()
+                db.commit()
             return {"status": "job_or_order_missing", "processed": False}
         request = ProvisioningRequest(
             job_id=job.id,
