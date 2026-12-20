@@ -15,12 +15,36 @@ from .models import MemberOrder, ProvisioningJob, utcnow
 from .provisioning_adapter import ProvisioningRequest, VPNProvisioningAdapter
 
 
-def run_one(session_factory: sessionmaker, adapter: VPNProvisioningAdapter | None, max_attempts: int = 5) -> dict:
-    """Claim and process one job. No adapter means a safe no-op, leaving jobs queued."""
+def run_one(session_factory: sessionmaker, adapter: VPNProvisioningAdapter | None, max_attempts: int = 5, lease_timeout_seconds: int = 1800) -> dict:
+    """Claim/process one job and recover expired processing leases.
+
+    Adapter lookup must reconcile a prior external side effect before retrying
+    provision(), because a worker may have died after panel creation.
+    """
     if adapter is None:
         return {"status": "adapter_not_configured", "processed": False}
 
+    lease_cutoff = utcnow() - timedelta(seconds=max(1, lease_timeout_seconds))
     with session_factory() as db:
+        # A crashed worker leaves status=processing. Expire its lease; jobs that
+        # already exhausted attempts are failed closed rather than retried forever.
+        db.execute(
+            update(ProvisioningJob)
+            .where(ProvisioningJob.status == "processing",
+                   ProvisioningJob.started_at.is_not(None),
+                   ProvisioningJob.started_at < lease_cutoff,
+                   ProvisioningJob.attempts < max_attempts)
+            .values(status="queued", last_error="worker_lease_expired", updated_at=utcnow())
+        )
+        db.execute(
+            update(ProvisioningJob)
+            .where(ProvisioningJob.status == "processing",
+                   ProvisioningJob.started_at.is_not(None),
+                   ProvisioningJob.started_at < lease_cutoff,
+                   ProvisioningJob.attempts >= max_attempts)
+            .values(status="failed", last_error="worker_lease_expired_max_attempts", completed_at=utcnow(), updated_at=utcnow())
+        )
+        db.commit()
         job = db.scalar(select(ProvisioningJob).where(ProvisioningJob.status == "queued").order_by(ProvisioningJob.created_at).limit(1))
         if not job:
             return {"status": "queue_empty", "processed": False}
