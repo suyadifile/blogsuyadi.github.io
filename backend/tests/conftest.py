@@ -1,4 +1,7 @@
 """Shared isolation for API tests: bind each test module's own test DB per test."""
+import os
+os.environ.setdefault("RATE_LIMIT_HMAC_KEY", "ci-only-test-secret-not-for-production")
+
 import pytest
 
 from app.database import get_db
