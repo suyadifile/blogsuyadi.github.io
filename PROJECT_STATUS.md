@@ -11,7 +11,7 @@ Branch: `work/pionperkasa-production-readiness`
 - Admin/member flows can make selected API GET/POST calls when a public API origin is configured; backend enforcement remains mandatory.
 - FastAPI backend has `GET /health`, empty `GET /api/public/catalog`, implemented member session/profile and admin session/dashboard/member-list endpoints.
 - Member registration, email verification, Argon2id password login, server-side sessions, logout, password recovery/reset token routes, and CSRF validation are now implemented. Email sending requires SMTP secrets and fails closed if unconfigured.
-- Admin login/session/logout and read-only dashboard/member listing are implemented with standard email/password and Argon2id hash supplied by environment; no MFA/OTP/WebAuthn step-up. Unknown commerce, wallet, account lifecycle and provisioning routes return 501 rather than fake success.
+- Admin login/session/logout, read-only dashboard/member listing, settings persistence and audit endpoint are implemented with standard email/password and Argon2id hash supplied by environment; no MFA/OTP/WebAuthn step-up. Payment/Cloudflare secrets are encrypted server-side and never returned in API responses. Unknown commerce, wallet, account lifecycle and provisioning routes return 501 rather than fake success.
 - SQLAlchemy schema and first Alembic migration create member, session, and one-time-token tables.
 - GitHub Actions backend CI runs Python compileall and pytest. The latest observed test run at commit `d120ae25` passed (12 tests); newer code changes are awaiting the next PR workflow run.
 - `assets/config.js` API base URL is blank; frontend remains preview mode.
@@ -50,7 +50,7 @@ Branch: `work/pionperkasa-production-readiness`
 - Role/permission checks on every admin API route; CSRF protection and strict origin validation for cookie-authenticated mutations; server-side input validation; audit trail for sensitive actions.
 - No MFA, WebAuthn, OTP step-up, or other multi-factor login requirement. Keep the flow simple and fast.
 - Dashboard, members, accounts, servers/nodes, jobs, transactions, catalog, settings and audit APIs.
-- Partial: admin login/session/logout, CSRF checks, read-only dashboard/member list. Admin provisioning, admin roles, durable/shared rate limits, CSRF protected mutations and audit log remain.
+- Partial: admin login/session/logout, CSRF checks, read-only dashboard/member list, safe settings GET/PUT, encrypted write-only secrets, and settings audit events. Admin provisioning, admin roles, durable/shared rate limits, other protected mutations and login/security audit remain.
 - Acceptance: authorization tests, brute-force/rate-limit tests, session invalidation tests, CSRF tests, sensitive changes auditable, and no frontend-only access control.
 
 ### 5. Catalog, orders, billing and payment
