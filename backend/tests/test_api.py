@@ -390,9 +390,21 @@ def test_wallet_order_payment_debits_once_and_does_not_claim_provisioning(client
     db.commit(); db.close()
     paid=client.post("/api/member/orders/"+oid+"/wallet-pay",headers=mh)
     assert paid.status_code==200 and paid.json()["data"]["paid"] is True
-    assert paid.json()["data"]["provisioning_status"]=="queued"\n    from app.models import ProvisioningJob\n    db=next(app.dependency_overrides[get_db]())\n    job=db.query(ProvisioningJob).filter_by(order_id=oid).one()\n    assert job.status=="queued" and job.attempts==0\n    db.close()\n    status=client.get("/api/member/orders/"+oid+"/provisioning")\n    assert status.status_code==200 and status.json()["data"]["status"]=="queued"\n    admin_queue=admin.get("/api/admin/provisioning/jobs")\n    assert admin_queue.status_code==200 and admin_queue.json()["data"][0]["order_id"]==oid
+    assert paid.json()["data"]["provisioning_status"]=="queued"
+    from app.models import ProvisioningJob
+    db=next(app.dependency_overrides[get_db]())
+    job=db.query(ProvisioningJob).filter_by(order_id=oid).one()
+    assert job.status=="queued" and job.attempts==0
+    db.close()
+    status=client.get("/api/member/orders/"+oid+"/provisioning")
+    assert status.status_code==200 and status.json()["data"]["status"]=="queued"
+    admin_queue=admin.get("/api/admin/provisioning/jobs")
+    assert admin_queue.status_code==200 and admin_queue.json()["data"][0]["order_id"]==oid
     repeated=client.post("/api/member/orders/"+oid+"/wallet-pay",headers=mh)
-    assert repeated.status_code==200 and repeated.json()["data"]["duplicate"] is True\n    db=next(app.dependency_overrides[get_db]())\n    assert db.query(ProvisioningJob).filter_by(order_id=oid).count()==1\n    db.close()
+    assert repeated.status_code==200 and repeated.json()["data"]["duplicate"] is True
+    db=next(app.dependency_overrides[get_db]())
+    assert db.query(ProvisioningJob).filter_by(order_id=oid).count()==1
+    db.close()
     wallet=client.get("/api/member/wallet").json()["data"]
     assert wallet["balance"]==25000
     assert len([x for x in wallet["entries"] if x["kind"]=="order_wallet_debit" and x["reference"]==oid])==1
