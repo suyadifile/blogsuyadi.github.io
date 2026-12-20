@@ -331,7 +331,10 @@ def admin_get_settings(request: Request, db: Session=Depends(get_db)):
             output.append({"key":key,"secret":True,"configured":bool(row and row.value),"value":None,"masked":"••••••••" if row and row.value else ""})
         else:
             output.append({"key":key,"secret":False,"configured":bool(row),"value":json.loads(row.value) if row else None})
-    return {"data":output}
+    key=os.getenv("SETTINGS_ENCRYPTION_KEY","")
+    try: secret_store_ready=bool(key and Fernet(key.encode()))
+    except Exception: secret_store_ready=False
+    return {"data":output,"meta":{"secret_store_configured":secret_store_ready}}
 
 @router.put("/api/admin/settings")
 def admin_update_setting(data: SettingInput, request: Request, db: Session=Depends(get_db)):
