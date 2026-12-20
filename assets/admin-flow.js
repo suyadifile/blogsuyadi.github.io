@@ -75,12 +75,18 @@
     });
   }
 
+  function renderDashboard(payload) {
+    const d=payload&&payload.data&&typeof payload.data==="object"?payload.data:payload;
+    [["admin-member-total",d.member_total],["admin-member-active",d.member_active],["admin-member-pending",d.member_pending_verification]].forEach(([id,value])=>{const el=document.getElementById(id);if(el)el.textContent=value===undefined?"—":String(value);});
+  }
+
   async function load(route) {
     const state = messageFor(route.section);
     ui.showState(state, "loading", "Memuat " + route.label + " dari API…");
     try {
       const result = await api.get(route.path);
       if (route.table) renderTable(route.table, result);
+      if (route.section === "dashboard") renderDashboard(result);
       ui.showState(state, "success", route.label + ": berhasil menerima respons API.");
       return result;
     } catch (error) {
