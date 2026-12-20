@@ -143,7 +143,7 @@ def test_admin_can_publish_package_to_public_catalog(client,monkeypatch):
     assert catalog.status_code==200
     assert catalog.json()["data"][0]["name"]=="Test Package"
     assert catalog.json()["data"][0]["price_label"]=="IDR 125.000"
-    updated=admin.put("/api/admin/catalog/"+created.json()["data"]["id"],json={"name":"Test Package Updated","description":"updated","price_amount":135000,"currency":"IDR","active":True},headers={**headers,"Origin":"https://pionperkasa.my.id"})
+    updated=client.put("/api/admin/catalog/"+created.json()["data"]["id"],json={"name":"Test Package Updated","description":"updated","price_amount":135000,"currency":"IDR","active":True},headers={**headers,"Origin":"https://pionperkasa.my.id"})
     assert updated.status_code==200
     refreshed=client.get("/api/public/catalog").json()["data"]
     assert refreshed[0]["name"]=="Test Package Updated"
