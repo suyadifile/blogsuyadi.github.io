@@ -5,7 +5,9 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 ## Frontend routes
 - `/` or `index.html`: public landing page and service catalog placeholder
 - `member.html`: member dashboard, account list, trial/order request, billing/deposit, login/register/recovery
-- `admin.html`: admin dashboard, members, VPN account lifecycle, servers/nodes, jobs, transactions, catalog, website/system settings, audit\n- `admin-login.html`: static admin email/password login preview (no MFA)\n- `assets/session-ui.js`: API-backed session status and logout UI on member/admin panel pages
+- `admin.html`: admin dashboard, members, VPN account lifecycle, servers/nodes, jobs, transactions, catalog, website/system settings, audit
+- `admin-login.html`: static admin email/password login preview (no MFA)
+- `assets/session-ui.js`: API-backed session status and logout UI on member/admin panel pages
 
 ## Current behavior
 - Static responsive HTML/CSS/JS.
@@ -27,11 +29,23 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 9. Only show a member their own accounts and configuration. Avoid logging credentials/config URIs in browser console or analytics.
 10. Serve QR/config details only after authenticated API authorization; support revoke/rotate if backend policy allows.
 
-## API adapter foundation (implemented, backend still absent)\n- `assets/config.js` exposes a public `API_BASE_URL` placeholder and request timeout. Keep it empty until the real HTTPS API origin is finalized. It must contain no secrets.\n- `assets/api.js` provides `window.PionPerkasaApi` (`get`, `post`, `put`, `delete`, generic `request`) with JSON handling, timeout, structured errors, `credentials: include`, no-store cache, and redirect rejection.\n- The adapter is transport plumbing only: it does not implement login, OTP, CSRF strategy, permissions, payment verification, or VPN provisioning. No page is wired to it yet, so existing preview behavior remains unchanged.\n- Before enabling it, backend must define cookie/session and CSRF protections, CORS for `https://pionperkasa.my.id`, and a finalized API origin. Test on staging first.\n\n## Suggested API resource contract (draft, not implemented)
+## API adapter foundation (implemented, backend still absent)
+- `assets/config.js` exposes a public `API_BASE_URL` placeholder and request timeout. Keep it empty until the real HTTPS API origin is finalized. It must contain no secrets.
+- `assets/api.js` provides `window.PionPerkasaApi` (`get`, `post`, `put`, `delete`, generic `request`) with JSON handling, timeout, structured errors, `credentials: include`, no-store cache, and redirect rejection.
+- The adapter is transport plumbing only: it does not implement login, OTP, CSRF strategy, permissions, payment verification, or VPN provisioning. No page is wired to it yet, so existing preview behavior remains unchanged.
+- Before enabling it, backend must define cookie/session and CSRF protections, CORS for `https://pionperkasa.my.id`, and a finalized API origin. Test on staging first.
+
+## Suggested API resource contract (draft, not implemented)
 - `GET /api/public/catalog`: active packages and public service terms
 - `POST /api/auth/register`: registration request
 - `POST /api/auth/verify-email`: email OTP/verification
-- `POST /api/auth/login`: create member authenticated session\n- `GET /api/auth/session`: return current member session status and safe display identity\n- `POST /api/auth/logout`: invalidate member session server-side\n- `POST /api/admin/auth/login`: administrator login with standard email/password (no MFA); create backend-managed session\n- `GET /api/admin/auth/session`: return current admin session status and safe identity\n- `POST /api/admin/auth/logout`: invalidate admin session server-side\n- `POST /api/admin/auth/verify`: not used; admin login does not require MFA
+- `POST /api/auth/login`: create member authenticated session
+- `GET /api/auth/session`: return current member session status and safe display identity
+- `POST /api/auth/logout`: invalidate member session server-side
+- `POST /api/admin/auth/login`: administrator login with standard email/password (no MFA); create backend-managed session
+- `GET /api/admin/auth/session`: return current admin session status and safe identity
+- `POST /api/admin/auth/logout`: invalidate admin session server-side
+- `POST /api/admin/auth/verify`: not used; admin login does not require MFA
 - `POST /api/auth/recovery`: password recovery request
 - `GET /api/member/profile`: authenticated member profile (frontend accepts direct object or `data` wrapper; display fields: `display_name`/`name`, `email`, `status`, `created_at`)
 - `GET /api/member/accounts`: own VPN accounts (direct array or `data` wrapper with `items`/`accounts`; fields `username`/`account_name`/`name`, `server_name`/`server`, `status`, `expires_at`)
@@ -48,7 +62,8 @@ This repository hosts the static public website and panel UI on GitHub Pages. It
 - `GET/POST /api/admin/members`: member listing and permitted management
 - `GET/POST /api/admin/accounts`: account lifecycle requests
 - `GET/POST /api/admin/servers` and `/api/admin/nodes`: server/node management
-- `GET /api/admin/jobs`: provisioning job status\n- `GET /api/admin/transactions`: admin transaction listing (read-only UI scaffold)
+- `GET /api/admin/jobs`: provisioning job status
+- `GET /api/admin/transactions`: admin transaction listing (read-only UI scaffold)
 - `GET/POST /api/admin/catalog`: package catalog management
 - `GET/POST /api/admin/settings`: non-secret website/system settings
 - `GET /api/admin/audit`: permission-restricted audit log
