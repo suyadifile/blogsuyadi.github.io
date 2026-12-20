@@ -66,7 +66,7 @@ def pay_order_with_wallet(order_id: str, request: Request, db: Session=Depends(g
         winner=db.scalar(select(WalletLedger).where(WalletLedger.kind==kind,WalletLedger.reference==order.id))
         if winner:
             refreshed=db.get(MemberOrder,order.id)
-            return {"data":{"order_id":order.id,"status":refreshed.status,"paid":True,"duplicate":True,"provisioning_status":"not_integrated","message":"Order sudah dibayar. Provisioning VPN belum terhubung."}}
+            return {"data":{"order_id":order.id,"status":refreshed.status,"paid":True,"duplicate":True,"provisioning_status":"queued","provisioning_job_id":(db.scalar(select(ProvisioningJob).where(ProvisioningJob.order_id==order.id)).id if db.scalar(select(ProvisioningJob).where(ProvisioningJob.order_id==order.id)) else None),"message":"Order sudah dibayar dan masuk antrean provisioning. Worker/panel VPN belum terhubung; akun belum dibuat."}}
         raise
     return {"data":{"order_id":order.id,"status":"paid","paid":True,"duplicate":False,"provisioning_status":"queued","provisioning_job_id":job.id,"message":"Pembayaran wallet berhasil dan job masuk antrean. Worker/panel VPN belum terhubung; akun belum dibuat."}}
 
