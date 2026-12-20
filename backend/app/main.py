@@ -3,6 +3,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import text
+from .database import engine
 from .auth import router as auth_router
 
 
@@ -36,6 +38,15 @@ async def api_http_error(request, exc):
 @app.get("/health")
 def health():
     return {"data": {"status": "ok", "service": "pionperkasa-api", "version": app.version}}
+
+
+@app.get("/health/ready")
+def readiness():
+    try:
+        with engine.connect() as connection: connection.execute(text("SELECT 1"))
+        return {"data":{"status":"ready","database":"reachable"}}
+    except Exception:
+        return JSONResponse(status_code=503,content={"error":{"code":"DATABASE_UNAVAILABLE","message":"Database belum siap."}})
 
 
 @app.get("/api/public/catalog")
