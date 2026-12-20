@@ -26,8 +26,6 @@ def override_db():
         db.close()
 
 
-app.dependency_overrides[get_db] = override_db
-Base.metadata.create_all(engine)
 client = TestClient(app)
 from app import main as main_module
 main_module.smtp_is_ready = lambda db: True
