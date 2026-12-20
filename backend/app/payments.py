@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from .database import get_db
-from .models import Member, MemberOrder, PaymentIntent, PaymentEvent, WalletLedger
+from .models import Member, MemberOrder, PaymentIntent, PaymentEvent, WalletLedger, ProvisioningJob
 from .auth import require_member, require_csrf, require_admin, now
 
 router = APIRouter()
@@ -48,7 +48,7 @@ def pay_order_with_wallet(order_id: str, request: Request, db: Session=Depends(g
     kind="order_wallet_debit"
     existing=db.scalar(select(WalletLedger).where(WalletLedger.kind==kind,WalletLedger.reference==order.id))
     if existing:
-        return {"data":{"order_id":order.id,"status":order.status,"paid":True,"duplicate":True,"provisioning_status":"not_integrated","message":"Order sudah dibayar. Provisioning VPN belum terhubung."}}
+        return {"data":{"order_id":order.id,"status":order.status,"paid":True,"duplicate":True,"provisioning_status":"queued","provisioning_job_id":(db.scalar(select(ProvisioningJob).where(ProvisioningJob.order_id==order.id)).id if db.scalar(select(ProvisioningJob).where(ProvisioningJob.order_id==order.id)) else None),"message":"Order sudah dibayar dan masuk antrean provisioning. Worker/panel VPN belum terhubung; akun belum dibuat."}}
     if order.status!="awaiting_payment":
         raise HTTPException(409,detail={"code":"ORDER_NOT_PAYABLE","message":"Order harus berstatus awaiting_payment setelah review admin."})
     entries=db.scalars(select(WalletLedger).where(WalletLedger.member_id==member.id)).all()
@@ -68,7 +68,7 @@ def pay_order_with_wallet(order_id: str, request: Request, db: Session=Depends(g
             refreshed=db.get(MemberOrder,order.id)
             return {"data":{"order_id":order.id,"status":refreshed.status,"paid":True,"duplicate":True,"provisioning_status":"not_integrated","message":"Order sudah dibayar. Provisioning VPN belum terhubung."}}
         raise
-    return {"data":{"order_id":order.id,"status":"paid","paid":True,"duplicate":False,"provisioning_status":"not_integrated","message":"Pembayaran wallet berhasil. Pembuatan akun VPN belum terintegrasi dan tidak otomatis dilakukan."}}
+    return {"data":{"order_id":order.id,"status":"paid","paid":True,"duplicate":False,"provisioning_status":"queued","provisioning_job_id":job.id,"message":"Pembayaran wallet berhasil dan job masuk antrean. Worker/panel VPN belum terhubung; akun belum dibuat."}}
 
 @router.get("/api/member/payments")
 def list_payments(request: Request, db: Session=Depends(get_db)):
