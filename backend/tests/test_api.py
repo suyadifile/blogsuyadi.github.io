@@ -462,3 +462,37 @@ def test_provisioning_worker_reconciles_or_provisions_and_records_result(client)
     assert saved.external_account_id=="panel-account-abc"
     assert saved.provisioned_expires_at=="2027-01-21T00:00:00Z"
     check.close()
+
+
+def test_provisioning_worker_recovers_expired_processing_lease_via_lookup(client):
+    from datetime import timedelta
+    from sqlalchemy.orm import sessionmaker
+    from app.models import Member, CatalogPackage, MemberOrder, ProvisioningJob, utcnow
+    from app.provisioning_worker import run_one
+    from app.provisioning_adapter import ProvisioningResult
+
+    db=next(app.dependency_overrides[get_db]())
+    member=Member(id="lease-member-1",email_normalized="lease@example.com",display_name="Lease",password_hash="x",status="active")
+    package=CatalogPackage(id="lease-package-1",name="Lease Package",description="",price_amount=10000,currency="IDR",active=True)
+    order=MemberOrder(id="lease-order-1",member_id=member.id,package_id=package.id,order_type="purchase",status="paid",note="",package_name_snapshot=package.name,price_amount_snapshot=package.price_amount,currency_snapshot="IDR")
+    job=ProvisioningJob(id="lease-job-1",order_id=order.id,status="processing",attempts=1,created_at=utcnow()-timedelta(hours=2),updated_at=utcnow()-timedelta(hours=2),started_at=utcnow()-timedelta(hours=2))
+    db.add_all([member,package,order,job]); db.commit()
+    TestingSession=sessionmaker(bind=db.get_bind(),autoflush=False,autocommit=False); db.close()
+
+    class Adapter:
+        def __init__(self): self.lookups=0; self.provisions=0
+        def lookup(self,job_id):
+            self.lookups+=1
+            return ProvisioningResult(external_account_id="recovered-panel-account",expires_at="2027-01-21T00:00:00Z")
+        def provision(self,request):
+            self.provisions+=1
+            raise AssertionError("lookup result should prevent duplicate panel creation")
+
+    adapter=Adapter()
+    result=run_one(TestingSession,adapter,lease_timeout_seconds=60)
+    assert result["status"]=="succeeded"
+    assert adapter.lookups==1 and adapter.provisions==0
+    check=TestingSession(); saved=check.get(ProvisioningJob,"lease-job-1")
+    assert saved.status=="succeeded" and saved.attempts==2
+    assert saved.external_account_id=="recovered-panel-account"
+    check.close()
