@@ -41,7 +41,8 @@ Branch: `work/pionperkasa-production-readiness`
 - Acceptance: positive/negative integration tests, expired/reused tokens rejected, logout invalidates session, no private response without valid session.
 
 ### 3. Member portal APIs
-- Partial: member profile, own order history, order request creation against an active backend catalog package with price/name snapshots, and admin order review status.\n- Remaining: own VPN account list/details/config QR, wallet/transaction views, deposit/payment intents, payment verification, and provisioning integration.
+- Partial: member profile, own order history, order request creation against an active backend catalog package with price/name snapshots, and admin order review status.
+- Remaining: own VPN account list/details/config QR, wallet/transaction views, deposit/payment intents, payment verification, and provisioning integration.
 - Server-side ownership check on every endpoint; only safe display data returned; secrets/config exposed only with authorization.
 - Acceptance: member A cannot access member B's records/config; UI states for empty/loading/error/pending are correct.
 
@@ -54,7 +55,8 @@ Branch: `work/pionperkasa-production-readiness`
 - Acceptance: authorization tests, brute-force/rate-limit tests, session invalidation tests, CSRF tests, sensitive changes auditable, and no frontend-only access control.
 
 ### 5. Catalog, orders, billing and payment
-- Partial: backend-owned package catalog with admin create/update, public active package list, member order requests, price/name snapshots, admin review statuses and audit events.\n- Remaining: order idempotency, payment intents, trusted provider integration, signed webhook validation, replay protection, reconciliation, refunds and failed/expired states.
+- Partial: backend-owned package catalog with admin create/update, public active package list, member order requests, price/name snapshots, admin review statuses and audit events.
+- Remaining: order idempotency, payment intents, trusted provider integration, signed webhook validation, replay protection, reconciliation, refunds and failed/expired states.
 - Provider webhook signature validation, replay protection, event deduplication, reconciliation, refund/failed/expired states and audit.
 - Admin UI may configure non-secret settings; provider secrets stay in server-side secret storage.
 - Acceptance: sandbox provider end-to-end tests; browser redirect never marks payment paid; duplicate webhook does not duplicate credit/order.
