@@ -119,6 +119,23 @@ class ResetPasswordInput(TokenInput):
     password: str = Field(min_length=12, max_length=128)
 
 
+class ChangePasswordInput(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+
+
+class ProfileUpdateInput(BaseModel):
+    display_name: str = Field(min_length=2, max_length=120)
+
+    @field_validator("display_name")
+    @classmethod
+    def clean_profile_name(cls, value: str) -> str:
+        value = " ".join(value.strip().split())
+        if len(value) < 2:
+            raise ValueError("Nama tampilan minimal 2 karakter.")
+        return value
+
+
 def send_email(db: Session, recipient: str, subject: str, body: str) -> bool:
     """Send via admin-managed encrypted SMTP settings; secrets stay on backend."""
     try:
@@ -311,3 +328,32 @@ from app.admin_auth import router as admin_auth_router
 from app.catalog_orders import router as catalog_orders_router
 app.include_router(admin_auth_router)
 app.include_router(catalog_orders_router)
+
+@app.put("/api/member/profile")
+def update_member_profile(payload: ProfileUpdateInput, request: Request, db: Session = Depends(get_db)):
+    member = session_member(request, db)
+    if not member or member.status != "active" or not member.email_verified_at:
+        return JSONResponse(status_code=401, content={"error": {"code": "AUTH_REQUIRED", "message": "Login diperlukan."}})
+    member.display_name = payload.display_name
+    member.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"data": {"id": member.id, "email": member.email_normalized, "display_name": member.display_name}, "message": "Profil diperbarui."}
+
+
+@app.post("/api/member/change-password")
+def change_member_password(payload: ChangePasswordInput, request: Request, response: Response, db: Session = Depends(get_db)):
+    member = session_member(request, db)
+    if not member or member.status != "active" or not member.email_verified_at:
+        return JSONResponse(status_code=401, content={"error": {"code": "AUTH_REQUIRED", "message": "Login diperlukan."}})
+    try:
+        password_hasher.verify(member.password_hash, payload.current_password)
+    except (VerifyMismatchError, VerificationError):
+        return JSONResponse(status_code=400, content={"error": {"code": "CURRENT_PASSWORD_INVALID", "message": "Password saat ini salah."}})
+    if payload.current_password == payload.new_password:
+        return JSONResponse(status_code=400, content={"error": {"code": "PASSWORD_UNCHANGED", "message": "Password baru harus berbeda."}})
+    now = datetime.now(timezone.utc)
+    member.password_hash = password_hasher.hash(payload.new_password)
+    db.execute(update(MemberSession).where(MemberSession.member_id == member.id, MemberSession.revoked_at.is_(None)).values(revoked_at=now))
+    db.commit()
+    response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, secure=settings.session_cookie_secure, samesite="lax")
+    return {"data": {"password_changed": True, "authenticated": False}, "message": "Password diubah. Semua sesi dicabut; silakan login ulang."}
