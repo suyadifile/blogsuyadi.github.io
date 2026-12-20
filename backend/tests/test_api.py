@@ -158,3 +158,40 @@ def test_member_register_verify_login_and_logout_lifecycle(client,monkeypatch):
     logout=client.post("/api/auth/logout",headers={"X-CSRF-Token":csrf,"Origin":"https://pionperkasa.my.id"})
     assert logout.status_code==200
     assert client.get("/api/auth/session").json()["data"]["authenticated"] is False
+
+def test_password_recovery_resets_password_and_revokes_sessions(client,monkeypatch):
+    sent=[]
+    monkeypatch.setenv("SMTP_HOST","smtp.test.invalid")
+    monkeypatch.setenv("SMTP_FROM","noreply@pionperkasa.test")
+    monkeypatch.setattr("app.auth.send_mail",lambda to,subject,body:sent.append(body))
+    client.post("/api/auth/register",json={"display_name":"Recovery Test","email":"recovery@example.com","password":"old-very-strong-password"})
+    verify_token=sent[0].split("#verify_token=")[1].split()[0]
+    assert client.post("/api/auth/verify-email",json={"token":verify_token}).status_code==200
+    assert client.post("/api/auth/login",json={"email":"recovery@example.com","password":"old-very-strong-password"}).status_code==200
+    assert client.get("/api/auth/session").json()["data"]["authenticated"] is True
+    client.post("/api/auth/recovery",json={"email":"recovery@example.com"})
+    reset_token=sent[1].split("#reset_token=")[1].split()[0]
+    reset=client.post("/api/auth/reset-password",json={"token":reset_token,"new_password":"new-very-strong-password"})
+    assert reset.status_code==200
+    assert client.get("/api/auth/session").json()["data"]["authenticated"] is False
+    assert client.post("/api/auth/login",json={"email":"recovery@example.com","password":"old-very-strong-password"}).status_code==401
+    assert client.post("/api/auth/login",json={"email":"recovery@example.com","password":"new-very-strong-password"}).status_code==200
+
+def test_admin_secret_setting_is_encrypted_and_masked(client,monkeypatch):
+    from argon2 import PasswordHasher
+    from cryptography.fernet import Fernet
+    monkeypatch.setenv("ADMIN_EMAIL","root@example.com")
+    monkeypatch.setenv("ADMIN_PASSWORD_HASH",PasswordHasher().hash("strong-test-admin-password"))
+    monkeypatch.setenv("SETTINGS_ENCRYPTION_KEY",Fernet.generate_key().decode())
+    assert client.post("/api/admin/auth/login",json={"email":"root@example.com","password":"strong-test-admin-password"}).status_code==200
+    csrf=client.get("/api/admin/auth/session").json()["data"]["csrf_token"]
+    headers={"X-CSRF-Token":csrf,"Origin":"https://pionperkasa.my.id"}
+    secret="do-not-return-this-secret"
+    saved=client.put("/api/admin/settings",json={"key":"payment_api_key","value":secret},headers=headers)
+    assert saved.status_code==200
+    settings=client.get("/api/admin/settings").json()["data"]
+    item=next(x for x in settings if x["key"]=="payment_api_key")
+    assert item["configured"] is True
+    assert item["value"] is None
+    assert item["masked"]=="••••••••"
+    assert secret not in str(settings)
