@@ -51,17 +51,17 @@ def test_login_rejects_unknown_account(client):
 def test_registration_requires_configured_email_delivery(client):
     response=client.post("/api/auth/register",json={"display_name":"Test User","email":"test@example.com","password":"a-very-long-test-password"})
     assert response.status_code==503
-    assert response.json()["detail"]["code"]=="EMAIL_NOT_CONFIGURED"
+    assert response.json()["error"]["code"]=="EMAIL_NOT_CONFIGURED"
 
 def test_admin_login_is_standard_password_and_fails_closed_if_unconfigured(client):
     response=client.post("/api/admin/auth/login",json={"email":"admin@example.com","password":"not-real"})
     assert response.status_code==503
-    assert response.json()["detail"]["code"]=="ADMIN_NOT_CONFIGURED"
+    assert response.json()["error"]["code"]=="ADMIN_NOT_CONFIGURED"
 
 def test_logout_requires_csrf(client):
     response=client.post("/api/auth/logout")
     assert response.status_code==403
-    assert response.json()["detail"]["code"]=="CSRF_FAILED"
+    assert response.json()["error"]["code"]=="CSRF_FAILED"
 
 def test_unknown_member_api_not_fake_success(client):
     response=client.get("/api/member/wallet")
@@ -74,7 +74,7 @@ def test_login_attempts_are_throttled(client):
         assert response.status_code==401
     response=client.post("/api/auth/login",json=payload)
     assert response.status_code==429
-    assert response.json()["detail"]["code"]=="LOGIN_RATE_LIMIT"
+    assert response.json()["error"]["code"]=="LOGIN_RATE_LIMIT"
 
 def test_member_profile_requires_authenticated_session(client):
     response=client.get("/api/member/profile")
