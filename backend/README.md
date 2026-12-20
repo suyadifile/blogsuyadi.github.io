@@ -72,3 +72,20 @@ For an isolated staging deployment using Docker Compose, see the repository root
 10. Deploy to staging, test cookie/CORS/CSRF/session lifecycle, backups/restore, and review before production.
 
 No VPS, live service, payment provider, or VPN panel has been modified or connected by this repository work.
+
+
+## Provisioning queue foundation
+
+Paid wallet orders now atomically create one durable `provisioning_jobs` row
+(`queued`) in the same database transaction as the wallet debit and order
+status update. The unique order constraint prevents duplicate queue rows.
+Provider webhook settlement also enqueues a job when it marks an order paid.
+Members can read their own job state at
+`GET /api/member/orders/{order_id}/provisioning`; admins can inspect the
+read-only queue at `GET /api/admin/provisioning/jobs`.
+
+This is queue persistence and API visibility only—not a running worker or VPN
+account creation. `app/provisioning_adapter.py` defines the contract for a
+future panel adapter. No panel API, credentials, account provisioning, retry
+worker, reconciliation, or expiry automation is configured. Jobs remain queued
+until a verified adapter and worker are implemented and deployed.
