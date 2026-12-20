@@ -338,3 +338,25 @@ def test_member_signup_uses_smtp_config_saved_in_admin_panel(client,monkeypatch)
     assert len(sent)==1
     assert sent[0][0]=="smtp-config-member@example.com" and sent[0][3] is True
     admin.close()
+
+
+def test_saved_smtp_secret_failure_does_not_fallback_to_environment(client,monkeypatch):
+    from argon2 import PasswordHasher
+    from cryptography.fernet import Fernet
+    sent=[]
+    monkeypatch.setenv("ADMIN_EMAIL","root@example.com")
+    monkeypatch.setenv("ADMIN_PASSWORD_HASH",PasswordHasher().hash("strong-test-admin-password"))
+    key=Fernet.generate_key().decode()
+    monkeypatch.setenv("SETTINGS_ENCRYPTION_KEY",key)
+    monkeypatch.setenv("SMTP_HOST","smtp.env.invalid")
+    monkeypatch.setenv("SMTP_FROM","env-sender@example.invalid")
+    assert client.post("/api/admin/auth/login",json={"email":"root@example.com","password":"strong-test-admin-password"},headers=csrf_headers(client,"/api/admin/auth/session")).status_code==200
+    headers={"X-CSRF-Token":csrf_headers(client,"/api/admin/auth/session")["X-CSRF-Token"],"Origin":"https://pionperkasa.my.id"}
+    for setting,value in [("smtp_host","smtp.admin.invalid"),("smtp_from","admin-sender@example.invalid"),("smtp_password","admin-secret")]:
+        assert client.put("/api/admin/settings",json={"key":setting,"value":value},headers=headers).status_code==200
+    monkeypatch.delenv("SETTINGS_ENCRYPTION_KEY")
+    monkeypatch.setattr("smtplib.SMTP",lambda *args,**kwargs:sent.append("env fallback used"))
+    register=client.post("/api/auth/register",json={"display_name":"SMTP Failure Test","email":"smtp-fail@example.com","password":"very-strong-smtp-password"})
+    assert register.status_code==503
+    assert register.json()["error"]["code"]=="SMTP_SECRET_UNAVAILABLE"
+    assert sent==[]
