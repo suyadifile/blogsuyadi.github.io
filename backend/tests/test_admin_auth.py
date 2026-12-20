@@ -72,6 +72,13 @@ def test_smtp_test_calls_delivery_and_returns_real_result(monkeypatch):
     assert result.status_code==200 and result.json()["data"]["sent"] is True
     assert called["recipient"]=="inbox@example.test" and called["host"]=="smtp.example.test"
 
+    def fail_with_secret(conf,recipient,subject,body):
+        raise RuntimeError("internal smtp host smtp-secret diagnostic")
+    monkeypatch.setattr(admin_auth,"deliver",fail_with_secret)
+    failed=client.post("/api/admin/auth/smtp/test",json={"recipient":"inbox@example.test"})
+    assert failed.status_code==502
+    assert "smtp-secret" not in failed.text and "internal smtp host" not in failed.text
+
 def test_admin_logout_revokes_session():
     reset()
     client.post("/api/admin/auth/login",json={"email":"owner@example.test","password":"test-admin-password-123"})
