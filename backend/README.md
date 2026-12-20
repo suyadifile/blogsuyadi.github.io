@@ -56,7 +56,7 @@ PYTHONPATH=. pytest -q
 
 Generate a Fernet key with `python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'` and store it privately as `SETTINGS_ENCRYPTION_KEY`. Back it up securely; losing it makes encrypted payment/Cloudflare secrets unrecoverable.
 
-For an isolated staging deployment using Docker Compose, see the repository root `DEPLOYMENT_STAGING.md`.
+For an isolated staging deployment using Docker Compose, see the repository root `DEPLOYMENT_STAGING.md`. Alembic automatically reads `backend/.env` through dotenv when run locally.
 
 ## Before staging or production
 
