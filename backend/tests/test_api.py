@@ -203,3 +203,21 @@ def test_member_change_password_requires_current_password_and_revokes_sessions()
     assert client.get("/api/auth/session").json()["data"]["authenticated"] is False
     assert client.post("/api/auth/login", json={"email":"changepw@example.com","password":"LongSecurePassword_123"}).status_code == 401
     assert client.post("/api/auth/login", json={"email":"changepw@example.com","password":"AnotherSecurePassword_456"}).status_code == 200
+def test_existing_member_session_is_denied_after_account_suspension():
+    clear_db()
+    client.cookies.clear()
+    client.post("/api/auth/register",json={"email":"suspend@example.com","display_name":"Suspend User","password":"LongSecurePassword_123"})
+    with TestingSessionLocal() as db:
+        member=db.scalar(select(Member).where(Member.email_normalized=="suspend@example.com"))
+        member.status="active"
+        member.email_verified_at=datetime.now(timezone.utc)
+        db.commit()
+    assert client.post("/api/auth/login",json={"email":"suspend@example.com","password":"LongSecurePassword_123"}).status_code==200
+    assert client.get("/api/member/profile").status_code==200
+    with TestingSessionLocal() as db:
+        member=db.scalar(select(Member).where(Member.email_normalized=="suspend@example.com"))
+        member.status="suspended"
+        db.commit()
+    assert client.get("/api/member/profile").status_code==401
+    assert client.get("/api/auth/session").json()["data"]["authenticated"] is False
+
