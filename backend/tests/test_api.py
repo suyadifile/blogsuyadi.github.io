@@ -315,3 +315,26 @@ def test_manual_qris_topup_credits_wallet_once_after_admin_approval(client,monke
     assert wallet["balance"]==75000
     assert len([x for x in wallet["entries"] if x["kind"]=="qris_topup_credit" and x["reference"]==topup_id])==1
     admin.close()
+
+
+
+def test_member_signup_uses_smtp_config_saved_in_admin_panel(client,monkeypatch):
+    from argon2 import PasswordHasher
+    from cryptography.fernet import Fernet
+    sent=[]
+    monkeypatch.delenv("SMTP_HOST",raising=False)
+    monkeypatch.delenv("SMTP_FROM",raising=False)
+    monkeypatch.setattr("app.auth.send_mail",lambda to,subject,body,db=None:sent.append((to,subject,body,db is not None)))
+    monkeypatch.setenv("ADMIN_EMAIL","root@example.com")
+    monkeypatch.setenv("ADMIN_PASSWORD_HASH",PasswordHasher().hash("strong-test-admin-password"))
+    monkeypatch.setenv("SETTINGS_ENCRYPTION_KEY",Fernet.generate_key().decode())
+    admin=TestClient(app,base_url="https://testserver")
+    assert admin.post("/api/admin/auth/login",json={"email":"root@example.com","password":"strong-test-admin-password"},headers=csrf_headers(admin,"/api/admin/auth/session")).status_code==200
+    headers={"X-CSRF-Token":csrf_headers(admin,"/api/admin/auth/session")["X-CSRF-Token"],"Origin":"https://pionperkasa.my.id"}
+    saved=admin.put("/api/admin/smtp",json={"host":"smtp.gmail.com","port":587,"username":"sender@gmail.com","password":"app-password","sender_email":"sender@gmail.com","sender_name":"PionPerkasa VPN","security":"starttls"},headers=headers)
+    assert saved.status_code==200
+    register=client.post("/api/auth/register",json={"display_name":"SMTP Admin Config","email":"smtp-config-member@example.com","password":"very-strong-smtp-password"})
+    assert register.status_code==200
+    assert len(sent)==1
+    assert sent[0][0]=="smtp-config-member@example.com" and sent[0][3] is True
+    admin.close()
