@@ -27,6 +27,8 @@ jobs:
           pip install -r requirements.txt pytest httpx
       - name: Compile Python modules
         run: python -m compileall -q app migrations
+      - name: Check frontend JavaScript syntax
+        run: for file in ../assets/*.js ../js/*.js; do node --check "$file"; done
       - name: Run API tests
         env:
           PYTHONPATH: .
