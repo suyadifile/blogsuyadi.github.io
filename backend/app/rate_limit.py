@@ -45,6 +45,8 @@ def enforce_rate_limit(request: Request, db: Session, scope: str, limit: int, wi
         raise HTTPException(status_code=503, detail={"code": "RATE_LIMIT_DB_UNSUPPORTED", "message": "Database dialect rate limiter tidak didukung."})
     db.execute(stmt)
     db.flush()
+    # Persist attempts even when the endpoint raises 429 or returns an auth error.
+    db.commit()
     row = db.get(RateLimitBucket, (key, scope, start))
     count = row.count if row else limit + 1
     if count > limit:
