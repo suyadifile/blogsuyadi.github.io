@@ -279,3 +279,39 @@ def test_admin_smtp_rejects_bad_port_security_pair(client,monkeypatch):
     headers={"X-CSRF-Token":client.get("/api/admin/auth/session").json()["data"]["csrf_token"],"Origin":"https://pionperkasa.my.id"}
     response=client.put("/api/admin/smtp",json={"host":"smtp.gmail.com","port":465,"username":"sender@gmail.com","password":"","sender_email":"sender@gmail.com","sender_name":"PionPerkasa VPN","security":"starttls"},headers=headers)
     assert response.status_code==422
+
+
+
+def test_manual_qris_topup_credits_wallet_once_after_admin_approval(client,monkeypatch):
+    from argon2 import PasswordHasher
+    sent=[]
+    monkeypatch.setenv("SMTP_HOST","smtp.test.invalid")
+    monkeypatch.setenv("SMTP_FROM","noreply@pionperkasa.test")
+    monkeypatch.setattr("app.auth.send_mail",lambda to,subject,body:sent.append(body))
+    monkeypatch.setenv("ADMIN_EMAIL","root@example.com")
+    monkeypatch.setenv("ADMIN_PASSWORD_HASH",PasswordHasher().hash("strong-test-admin-password"))
+
+    admin=TestClient(app,base_url="https://testserver")
+    assert admin.post("/api/admin/auth/login",json={"email":"root@example.com","password":"strong-test-admin-password"},headers=csrf_headers(admin,"/api/admin/auth/session")).status_code==200
+    admin_headers={"X-CSRF-Token":csrf_headers(admin,"/api/admin/auth/session")["X-CSRF-Token"],"Origin":"https://pionperkasa.my.id"}
+
+    assert client.post("/api/auth/register",json={"display_name":"QRIS Member","email":"qris-member@example.com","password":"very-strong-qris-password"}).status_code==200
+    token=sent[0].split("#verify_token=")[1].split()[0]
+    assert client.post("/api/auth/verify-email",json={"token":token}).status_code==200
+    assert client.post("/api/auth/login",json={"email":"qris-member@example.com","password":"very-strong-qris-password"},headers=csrf_headers(client,"/api/auth/session")).status_code==200
+    member_headers={"X-CSRF-Token":csrf_headers(client,"/api/auth/session")["X-CSRF-Token"],"Origin":"https://pionperkasa.my.id"}
+
+    submitted=client.post("/api/member/topups",json={"amount":75000,"payer_name":"QRIS Member","reference_note":"BANK-REF-123","proof_url":"https://proof.example/receipt.png"},headers=member_headers)
+    assert submitted.status_code==200
+    topup_id=submitted.json()["data"]["id"]
+    assert client.get("/api/member/wallet").json()["data"]["balance"]==0
+
+    approved=admin.post("/api/admin/topups/"+topup_id+"/review",json={"status":"approved","admin_note":"Transfer cocok dengan mutasi."},headers=admin_headers)
+    assert approved.status_code==200
+    assert approved.json()["data"]["credited_amount"]==75000
+    duplicate=admin.post("/api/admin/topups/"+topup_id+"/review",json={"status":"approved","admin_note":"Review ulang."},headers=admin_headers)
+    assert duplicate.status_code==409
+    wallet=client.get("/api/member/wallet").json()["data"]
+    assert wallet["balance"]==75000
+    assert len([x for x in wallet["entries"] if x["kind"]=="qris_topup_credit" and x["reference"]==topup_id])==1
+    admin.close()
