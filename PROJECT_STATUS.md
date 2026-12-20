@@ -9,9 +9,9 @@ Branch: `work/pionperkasa-production-readiness`
 - Frontend API adapter supports JSON requests, timeout/error handling, credentialed requests, no-store caching, and redirect rejection.
 - Member private sections are hidden by default and shown only after the frontend session UI receives a positive backend session check. This is a UI privacy gate, not an authorization boundary.
 - Admin/member flows can make selected API GET/POST calls when a public API origin is configured; backend enforcement remains mandatory.
-- FastAPI backend has `GET /health`, empty `GET /api/public/catalog`, implemented member session/profile and admin session/dashboard/member-list endpoints.
+- FastAPI backend has `GET /health`, dynamic public catalog/settings, member session/profile/order request endpoints, admin session/dashboard/member list/catalog/orders/settings/audit endpoints.
 - Member registration, email verification, Argon2id password login, server-side sessions, logout, password recovery/reset token routes, and CSRF validation are now implemented. Email sending requires SMTP secrets and fails closed if unconfigured.
-- Admin login/session/logout, read-only dashboard/member listing, settings persistence and audit endpoint are implemented with standard email/password and Argon2id hash supplied by environment; no MFA/OTP/WebAuthn step-up. Payment/Cloudflare secrets are encrypted server-side and never returned in API responses. Unknown commerce, wallet, account lifecycle and provisioning routes return 501 rather than fake success.
+- Admin login/session/logout, dashboard/member listing, package catalog CRUD, order review status, settings persistence and audit endpoint are implemented with standard email/password and Argon2id hash supplied by environment; no MFA/OTP/WebAuthn step-up. Payment/Cloudflare secrets are encrypted server-side and never returned in API responses. Payment settlement, wallet, account lifecycle and VPN provisioning routes remain unimplemented.
 - SQLAlchemy schema and first Alembic migration create member, session, and one-time-token tables.
 - GitHub Actions backend CI runs Python compileall and pytest. The latest observed test run at commit `d120ae25` passed (12 tests); newer code changes are awaiting the next PR workflow run.
 - `assets/config.js` API base URL is blank; frontend remains preview mode.
@@ -41,7 +41,7 @@ Branch: `work/pionperkasa-production-readiness`
 - Acceptance: positive/negative integration tests, expired/reused tokens rejected, logout invalidates session, no private response without valid session.
 
 ### 3. Member portal APIs
-- Profile, own account list/details/config QR, order history, wallet and transaction views, trial/purchase requests, deposit/payment intents.
+- Partial: member profile, own order history, order request creation against an active backend catalog package with price/name snapshots, and admin order review status.\n- Remaining: own VPN account list/details/config QR, wallet/transaction views, deposit/payment intents, payment verification, and provisioning integration.
 - Server-side ownership check on every endpoint; only safe display data returned; secrets/config exposed only with authorization.
 - Acceptance: member A cannot access member B's records/config; UI states for empty/loading/error/pending are correct.
 
@@ -54,7 +54,7 @@ Branch: `work/pionperkasa-production-readiness`
 - Acceptance: authorization tests, brute-force/rate-limit tests, session invalidation tests, CSRF tests, sensitive changes auditable, and no frontend-only access control.
 
 ### 5. Catalog, orders, billing and payment
-- Backend-owned package/catalog model; order lifecycle and idempotency; payment intents and trusted provider integration.
+- Partial: backend-owned package catalog with admin create/update, public active package list, member order requests, price/name snapshots, admin review statuses and audit events.\n- Remaining: order idempotency, payment intents, trusted provider integration, signed webhook validation, replay protection, reconciliation, refunds and failed/expired states.
 - Provider webhook signature validation, replay protection, event deduplication, reconciliation, refund/failed/expired states and audit.
 - Admin UI may configure non-secret settings; provider secrets stay in server-side secret storage.
 - Acceptance: sandbox provider end-to-end tests; browser redirect never marks payment paid; duplicate webhook does not duplicate credit/order.
