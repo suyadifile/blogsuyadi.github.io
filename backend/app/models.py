@@ -1,4 +1,4 @@
-"""Initial persistent account/session schema; no auth routes are enabled by this module yet."""
+"""SQLAlchemy persistence models for members, auth sessions, and verification tokens."""
 from datetime import datetime, timezone
 from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, Text, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
