@@ -12,7 +12,7 @@ from app.main import app, settings
 settings.api_allowed_origins = "http://testserver"
 from app import admin_auth
 
-engine=create_engine("sqlite://",connect_args={"check_same_thread":False},poolclass=StaticPool)
+engine=create_engine("sqlite:///./ci-shared-tests.db",connect_args={"check_same_thread":False})
 TestingSessionLocal=sessionmaker(bind=engine,autoflush=False,autocommit=False)
 def override_db():
     db=TestingSessionLocal()
