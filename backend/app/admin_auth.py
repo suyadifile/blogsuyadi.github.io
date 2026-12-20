@@ -197,8 +197,10 @@ def test_smtp(payload: SMTPTest,request: Request,user: AdminUser=Depends(require
     enforce_rate_limit(request, db, 'smtp_test', 3, 3600)
     try:
         deliver(smtp_config(db),payload.recipient,"Test email PionPerkasa VPN","Email tes SMTP diminta dari Admin Panel. Jika email ini diterima, koneksi SMTP berhasil mengirim pesan.")
-    except (OSError,smtplib.SMTPException,ValueError,RuntimeError) as exc:
-        return JSONResponse(status_code=502,content={"error":{"code":"SMTP_TEST_FAILED","message":f"Test SMTP gagal: {str(exc)[:300]}"}})
+    except (OSError,smtplib.SMTPException,ValueError,RuntimeError):
+        # Do not return raw SMTP exception text: it can disclose provider,
+        # hostname, account, or transport diagnostics to a browser client.
+        return JSONResponse(status_code=502,content={"error":{"code":"SMTP_TEST_FAILED","message":"Tes SMTP gagal. Periksa konfigurasi dan log server yang sudah disanitasi."}})
     db.add(AdminAuditEvent(id=str(uuid.uuid4()),admin_id=user.id,action="settings.smtp.test",target_type="smtp",target_id="test-send",outcome="success",detail="SMTP test send accepted by server.",created_at=datetime.now(timezone.utc)))
     db.commit()
     return {"data":{"sent":True,"recipient":payload.recipient},"message":"Server SMTP menerima pesan tes untuk dikirim. Periksa inbox dan folder spam penerima."}
