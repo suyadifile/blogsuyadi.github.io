@@ -6,7 +6,7 @@ This repository contains the public GitHub Pages website, member/admin panel UI,
 
 - `index.html`: public marketing site and placeholder catalog
 - `member.html`: member portal UI (login/register/recovery, account, order, wallet and profile sections)
-- `admin-login.html`: administrator login/MFA interaction scaffold
+- `admin-login.html`: administrator login UI scaffold (standard password login; no MFA)
 - `admin.html`: administrative UI scaffold
 - `assets/`: frontend API adapter, UI flow, session gate, styling and public config
 - `backend/app/`: FastAPI health/catalog/session placeholder endpoints and SQLAlchemy schema
@@ -15,7 +15,7 @@ This repository contains the public GitHub Pages website, member/admin panel UI,
 
 ## Current status — not production-ready
 
-The frontend is a responsive UI scaffold. The API adapter and page flows exist, but the backend currently implements only health, an intentionally empty public catalog, and a fail-closed unauthenticated session response. Login, registration, email verification, recovery, logout, admin authentication/MFA, member/admin resources, payment, VPN provisioning, system settings, and audit operations are not implemented. Most panel forms are preview-only until a real backend endpoint is available.
+The frontend is a responsive UI scaffold. The API adapter and page flows exist, but the backend currently implements only health, an intentionally empty public catalog, and a fail-closed unauthenticated session response. Login, registration, email verification, recovery, logout, admin authentication, member/admin resources, payment, VPN provisioning, system settings, and audit operations are not implemented. Most panel forms are preview-only until a real backend endpoint is available.
 
 The initial database migration defines members, sessions, and one-time token storage, but the authentication lifecycle does not yet use these tables. The backend README contains staging and security requirements.
 
@@ -44,7 +44,7 @@ Do not apply migrations to a live database without a verified backup, reviewed m
 
 - GitHub Pages is frontend-only; authentication, authorization, payments, provisioning, and secrets belong in the separate backend.
 - Configure a finalized HTTPS API origin in `assets/config.js` only when staging is ready. This value is public and must never contain secrets.
-- Backend must enforce authentication, member data ownership, admin roles, MFA/step-up for sensitive operations, rate limits, CSRF protection, and audit server-side.
+- Backend must enforce authentication, member data ownership, admin roles, secure password/session handling, login rate limits, CSRF protection, and audit server-side. Admin login uses standard security controls without MFA.
 - Use secure backend-managed session cookies (HttpOnly, Secure, SameSite) and strict origin allowlisting.
 - Verify payment only through provider-signed webhook/reconciliation; browser redirects are not proof of payment.
 - Provision VPN accounts through isolated asynchronous jobs with idempotency, safe retries, expiry handling, and audit records. Never put VPN panel credentials in the frontend.
