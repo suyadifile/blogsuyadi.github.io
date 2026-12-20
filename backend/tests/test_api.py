@@ -75,3 +75,18 @@ def test_login_attempts_are_throttled(client):
     response=client.post("/api/auth/login",json=payload)
     assert response.status_code==429
     assert response.json()["detail"]["code"]=="LOGIN_RATE_LIMIT"
+
+def test_member_profile_requires_authenticated_session(client):
+    response=client.get("/api/member/profile")
+    assert response.status_code==401
+    assert response.json()["error"]["code"]=="AUTH_REQUIRED"
+
+def test_admin_dashboard_requires_admin_session(client):
+    response=client.get("/api/admin/dashboard")
+    assert response.status_code==401
+    assert response.json()["error"]["code"]=="ADMIN_AUTH_REQUIRED"
+
+def test_admin_member_list_requires_admin_session(client):
+    response=client.get("/api/admin/members")
+    assert response.status_code==401
+    assert response.json()["error"]["code"]=="ADMIN_AUTH_REQUIRED"
