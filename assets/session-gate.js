@@ -7,7 +7,8 @@ function protect(authed){
   privateIds.forEach(id=>{const el=document.getElementById(id);if(el){el.textContent=authed?"Memuat data member…":"Data member disembunyikan — login dan sesi backend diperlukan.";el.dataset.sessionProtected="true";}});
   privateSections.forEach(id=>{const el=document.getElementById(id);if(el){el.hidden=!authed;}});
   const dash=document.getElementById("dashboard");if(dash)dash.hidden=!authed;
-  const profile=document.getElementById("profile");if(profile)profile.hidden=!authed;
+  /* Keep login/register/recovery forms available to signed-out visitors. Only profile data is gated. */
+  const profileData=document.getElementById("member-profile-data");if(profileData)profileData.hidden=!authed;
 }
 protect(false);
 window.addEventListener("pionperkasa-session-change",e=>protect(!!(e.detail&&e.detail.authenticated)));
