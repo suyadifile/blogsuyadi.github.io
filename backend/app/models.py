@@ -154,3 +154,18 @@ class WalletLedger(Base):
     kind: Mapped[str] = mapped_column(String(32), nullable=False)
     reference: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class QRISTopUp(Base):
+    __tablename__ = "qris_topups"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    member_id: Mapped[str] = mapped_column(ForeignKey("members.id"), index=True)
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    payer_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    reference_note: Mapped[str] = mapped_column(String(160), nullable=False)
+    proof_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending", index=True)
+    admin_note: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    reviewed_by: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
