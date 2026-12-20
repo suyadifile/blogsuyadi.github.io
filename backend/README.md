@@ -1,28 +1,42 @@
-# PionPerkasa Backend API — starter scaffold
+# PionPerkasa Backend API
 
-This folder is a development scaffold for a separate VPS API behind the GitHub Pages frontend. It is **not production-ready** and must not be exposed as a customer backend yet.
+Backend service for the separate API VPS behind the GitHub Pages frontend. **Not production-ready; do not expose as a live customer backend yet.**
 
-## Current endpoints
-- `GET /health`: service health only.
-- `GET /api/public/catalog`: intentionally empty until product/pricing rules are approved.
-- `GET /api/auth/session`: always unauthenticated; fail-closed placeholder.
-- Login/register/verify/recovery/logout and unknown API routes return HTTP 501. They do not pretend to authenticate or perform transactions.
+## Implemented endpoints
+
+- `GET /health`: health only.
+- `GET /api/public/catalog`: empty until approved package/pricing rules are configured.
+- Member registration, email verification, Argon2id password login, backend-managed session, logout, recovery request and password-reset token route.
+- Admin login/session/logout with standard email/password and Argon2id hash configured in environment. **Admin MFA/OTP/WebAuthn is intentionally not required.**
+- Unimplemented commerce, wallet, member account, payment and VPN provisioning APIs return HTTP 501 rather than fake success.
 
 ## Database and migrations
-PostgreSQL is the intended production database. Set `DATABASE_URL` in a private VPS environment file; never commit real credentials. Initial Alembic migration creates `members`, `member_sessions`, and `member_tokens`.
+
+PostgreSQL is intended for staging/production. Set `DATABASE_URL` in a private host environment; never commit credentials. Local development defaults to SQLite. Alembic migrations create members, member sessions, member tokens and admin sessions.
 
 ```bash
 cp .env.example .env
-# Edit .env and replace the sample password with a long random secret.
+# Set DATABASE_URL and private auth/SMTP settings in .env
 source .venv/bin/activate
-export DATABASE_URL="$(grep '^DATABASE_URL=' .env | cut -d= -f2-)"
 alembic upgrade head
 alembic current
 ```
 
-The migration does not create a PostgreSQL role or database. Those must be provisioned separately with least privilege. Review generated SQL and take a backup before applying migrations to any database with existing data.
+The migration does not create a PostgreSQL role or database. Provision them separately with least privilege. Review migration SQL and take a backup before applying to any existing database.
 
-## Authentication environment\n\n- Configure `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH` on the backend only. Generate a hash locally after installing dependencies: `python -c 'from getpass import getpass; from argon2 import PasswordHasher; print(PasswordHasher().hash(getpass()))'`. Never put the raw admin password or hash in GitHub issues, frontend files, or chat.\n- Configure SMTP host/user/password/from values in the private `.env` to send email verification and password recovery. Registration fails closed if SMTP is not configured; recovery intentionally returns a generic accepted response to avoid account enumeration.\n- The initial login throttle is process-local (10 attempts per IP/email in a 15-minute window). It is not distributed across workers or restarts; production must add durable/shared rate limiting before public exposure.\n- Cookies use `Secure` and `SameSite=None` for the separate HTTPS frontend/API origin. Do not test real auth over plain HTTP. CSRF token is returned by session endpoint and kept in frontend memory for POST requests.\n\n## Local development
+## Authentication environment
+
+- Set `ADMIN_EMAIL` and `ADMIN_PASSWORD_HASH` on the backend only. Generate a hash locally after installing dependencies:
+  `python -c 'from getpass import getpass; from argon2 import PasswordHasher; print(PasswordHasher().hash(getpass()))'`
+  Never put the raw admin password/hash in frontend files, GitHub issues, or chat.
+- Set SMTP host/user/password/from in private `.env` for verification and recovery mail. Registration fails closed if SMTP is not configured. Recovery returns a generic accepted response to prevent account enumeration.
+- Password minimum is 12 characters; passwords are hashed with Argon2id. Verification/reset tokens are random and only their SHA-256 digests are stored; they expire and are single-use.
+- Session tokens are random, server-side hashed, expiring and revocable. Cookies use `HttpOnly`, `Secure`, `SameSite=None` for the cross-origin HTTPS frontend/API. CSRF token is returned from session endpoint and kept in frontend memory for POST requests.
+- Basic login throttling currently limits 10 attempts per IP/email in 15 minutes, but it is process-local and does not persist across workers/restarts. Replace with shared/durable rate limiting and add lockout/abuse monitoring before public exposure.
+- Admin auth currently uses one configured admin identity from environment; admin user management, role hierarchy, protected admin resource APIs and sensitive-action audit are not implemented yet.
+
+## Local development
+
 Python 3.11+ recommended.
 
 ```bash
@@ -33,19 +47,22 @@ uvicorn app.main:app --host 127.0.0.1 --port 8765
 ```
 
 Run tests:
+
 ```bash
 pip install pytest httpx
 PYTHONPATH=. pytest -q
 ```
 
 ## Before staging or production
-1. Run migrations against a dedicated staging database and verify backup/restore.
-2. Add durable distributed login throttling/temporary lockout, password-reset UI, abuse monitoring, and operational email delivery tests; auth routes currently rely on basic request validation and do not yet include durable rate limiting.
-3. Configure exact HTTPS frontend origins; don't use wildcard CORS with credentialed cookies.
-4. Admin auth uses standard password login without MFA; complete admin account provisioning, role checks, durable rate limits, audit events, and server-side authorization for every action.
-5. Payment must be confirmed by signed provider webhook and reconciliation; browser redirects are not proof of payment.
-6. VPN account provisioning must use an isolated adapter/job queue, idempotency, safe retries, expiry handling, and audit logs. Do not expose panel/Xray credentials to frontend.
-7. Add secrets via VPS environment/secret storage only; never commit `.env`.
-8. Deploy to staging, test cookie/CORS/CSRF/session lifecycle, backups and restore, then review before production.
 
-No VPS, live service, payment provider, or VPN panel has been modified or connected by this scaffold.
+1. Run migrations against a dedicated staging database and verify backup/restore.
+2. Add shared/durable rate limiting, abuse monitoring, password-reset UX and SMTP delivery integration tests.
+3. Configure exact HTTPS frontend origins; never use wildcard CORS with credentialed cookies.
+4. Complete admin provisioning, role checks, protected admin APIs, CSRF/origin validation for every mutation, and audit events. Admin login remains standard password-only; no MFA.
+5. Implement catalog, order, wallet and billing models only after package/pricing/business rules are approved.
+6. Payment must be confirmed by signed provider webhook and reconciliation; browser redirects are not proof of payment.
+7. VPN provisioning must use an isolated adapter/job queue, idempotency, safe retries, expiry handling and audit logs. Do not expose panel credentials to frontend.
+8. Keep secrets in VPS environment/secret storage; never commit `.env`.
+9. Deploy to staging, test cookie/CORS/CSRF/session lifecycle, backups/restore, and review before production.
+
+No VPS, live service, payment provider, or VPN panel has been modified or connected by this repository work.
