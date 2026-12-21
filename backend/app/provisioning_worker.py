@@ -90,6 +90,7 @@ def run_one(session_factory: sessionmaker, adapter: VPNProvisioningAdapter | Non
             order_type=order.order_type,
         )
 
+    attempt_count = job.attempts
     try:
         # A timeout may mean the panel already created the account. Reconcile first.
         result = adapter.lookup(request.job_id)
@@ -115,4 +116,4 @@ def run_one(session_factory: sessionmaker, adapter: VPNProvisioningAdapter | Non
                 job.last_error = f"adapter_error:{type(exc).__name__}"[:500]
                 job.updated_at = utcnow()
                 db.commit()
-        return {"status": "retry_queued" if job and job.attempts < max_attempts else "failed", "processed": True, "job_id": job_id}
+        return {"status": "retry_queued" if attempt_count < max_attempts else "failed", "processed": True, "job_id": job_id}
