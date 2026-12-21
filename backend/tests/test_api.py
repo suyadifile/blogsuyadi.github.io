@@ -246,6 +246,15 @@ def test_member_order_request_uses_active_catalog_and_is_owned(client,monkeypatc
     update=admin.put("/api/admin/orders/"+order.json()["data"]["request_id"],json={"status":"awaiting_payment"},headers={**admin_csrf,"Origin":"https://pionperkasa.my.id"})
     assert update.status_code==200
     assert client.get("/api/member/orders").json()["data"][0]["status"]=="awaiting_payment"
+    # Repeating the current status is idempotent and does not create another transition.
+    same=admin.put("/api/admin/orders/"+order.json()["data"]["request_id"],json={"status":"awaiting_payment"},headers={**admin_csrf,"Origin":"https://pionperkasa.my.id"})
+    assert same.status_code==200 and same.json()["data"]["updated"] is False
+    # A reviewed terminal order cannot be reopened for payment.
+    rejected=admin.put("/api/admin/orders/"+order.json()["data"]["request_id"],json={"status":"rejected"},headers={**admin_csrf,"Origin":"https://pionperkasa.my.id"})
+    assert rejected.status_code==200 and rejected.json()["data"]["status"]=="rejected"
+    reopen=admin.put("/api/admin/orders/"+order.json()["data"]["request_id"],json={"status":"awaiting_payment"},headers={**admin_csrf,"Origin":"https://pionperkasa.my.id"})
+    assert reopen.status_code==409
+    assert reopen.json()["error"]["code"]=="ORDER_STATUS_TRANSITION_INVALID"
     admin.close()
 
 def test_admin_smtp_settings_are_protected_and_secret_is_masked(client,monkeypatch):
