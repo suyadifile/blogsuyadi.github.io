@@ -1,5 +1,12 @@
 # PionPerkasa VPN — Project Status and Release Roadmap
 
+## Update 2026-12-21 — Member/Admin QRIS UI and CI
+
+- Admin panel now includes a manual QRIS top-up review table connected to `GET /api/admin/topups`; pending submissions can be approved/rejected with an admin note through `POST /api/admin/topups/{id}/review`. Backend performs atomic pending-to-reviewed transition, ledger credit and audit record; duplicate review returns conflict and does not credit twice.
+- Member deposit form now matches `POST /api/member/topups` fields (`amount`, `payer_name`, `reference_note`, optional `proof_url`); QRIS instructions load from `GET /api/public/payment-info`, and authenticated members can view top-up history from `GET /api/member/topups`.
+- UI changes are frontend wiring only; QRIS still requires operator-configured QRIS image/owner and a real backend deployment. This branch has not been merged or deployed to the production domain/VPS.
+- CI runs #481 through #485 verified SUCCESS for the recent order-state and QRIS UI changes. Runs #482–#485 cover the latest admin/member QRIS changes.
+
 Last reviewed: 2026-12-20
 Branch: `work/pionperkasa-production-readiness`
 
