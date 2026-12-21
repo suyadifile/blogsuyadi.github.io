@@ -496,3 +496,56 @@ def test_provisioning_worker_recovers_expired_processing_lease_via_lookup(client
     assert saved.status=="succeeded" and saved.attempts==2
     assert saved.external_account_id=="recovered-panel-account"
     check.close()
+
+
+def test_provisioning_worker_fails_expired_lease_at_attempt_limit(client):
+    from datetime import timedelta
+    from sqlalchemy.orm import sessionmaker
+    from app.models import Member, CatalogPackage, MemberOrder, ProvisioningJob, utcnow
+    from app.provisioning_worker import run_one
+
+    db=next(app.dependency_overrides[get_db]())
+    member=Member(id="lease-limit-member",email_normalized="lease-limit@example.com",display_name="Lease Limit",password_hash="x",status="active")
+    package=CatalogPackage(id="lease-limit-package",name="Lease Limit Package",description="",price_amount=10000,currency="IDR",active=True)
+    order=MemberOrder(id="lease-limit-order",member_id=member.id,package_id=package.id,order_type="purchase",status="paid",note="",package_name_snapshot=package.name,price_amount_snapshot=package.price_amount,currency_snapshot="IDR")
+    job=ProvisioningJob(id="lease-limit-job",order_id=order.id,status="processing",attempts=5,created_at=utcnow()-timedelta(hours=2),updated_at=utcnow()-timedelta(hours=2),started_at=utcnow()-timedelta(hours=2))
+    db.add_all([member,package,order,job]); db.commit()
+    TestingSession=sessionmaker(bind=db.get_bind(),autoflush=False,autocommit=False); db.close()
+
+    class Adapter:
+        def lookup(self,job_id): raise AssertionError("exhausted lease must not be claimed")
+        def provision(self,request): raise AssertionError("exhausted lease must not be provisioned")
+
+    result=run_one(TestingSession,Adapter(),max_attempts=5,lease_timeout_seconds=60)
+    assert result["status"]=="queue_empty" and result["processed"] is False
+    check=TestingSession(); saved=check.get(ProvisioningJob,"lease-limit-job")
+    assert saved.status=="failed"
+    assert saved.last_error=="worker_lease_expired_max_attempts"
+    assert saved.completed_at is not None
+    check.close()
+
+
+def test_provisioning_worker_retries_adapter_failure_without_leaking_error_text(client):
+    from sqlalchemy.orm import sessionmaker
+    from app.models import Member, CatalogPackage, MemberOrder, ProvisioningJob, utcnow
+    from app.provisioning_worker import run_one
+
+    db=next(app.dependency_overrides[get_db]())
+    member=Member(id="worker-fail-member",email_normalized="worker-fail@example.com",display_name="Worker Fail",password_hash="x",status="active")
+    package=CatalogPackage(id="worker-fail-package",name="Worker Fail Package",description="",price_amount=10000,currency="IDR",active=True)
+    order=MemberOrder(id="worker-fail-order",member_id=member.id,package_id=package.id,order_type="purchase",status="paid",note="",package_name_snapshot=package.name,price_amount_snapshot=package.price_amount,currency_snapshot="IDR")
+    job=ProvisioningJob(id="worker-fail-job",order_id=order.id,status="queued",attempts=0,created_at=utcnow(),updated_at=utcnow())
+    db.add_all([member,package,order,job]); db.commit()
+    TestingSession=sessionmaker(bind=db.get_bind(),autoflush=False,autocommit=False); db.close()
+
+    class Adapter:
+        def lookup(self,job_id): return None
+        def provision(self,request): raise RuntimeError("sensitive panel URL and credential must not be persisted")
+
+    result=run_one(TestingSession,Adapter(),max_attempts=3)
+    assert result["status"]=="retry_queued"
+    check=TestingSession(); saved=check.get(ProvisioningJob,"worker-fail-job")
+    assert saved.status=="queued" and saved.attempts==1
+    assert saved.last_error=="adapter_error:RuntimeError"
+    assert "credential" not in saved.last_error and "URL" not in saved.last_error
+    check.close()
