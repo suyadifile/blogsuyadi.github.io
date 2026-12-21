@@ -334,9 +334,20 @@ def admin_update_order(order_id: str, data: OrderStatusInput, request: Request, 
     require_admin(db,request); require_csrf(request)
     order=db.get(MemberOrder,order_id)
     if not order: raise HTTPException(404,detail={"code":"ORDER_NOT_FOUND","message":"Order tidak ditemukan."})
+    # Admin review may only act on unpaid review/payment states. Paid,
+    # provisioning, completed and terminal orders must never be reopened here.
+    allowed_targets = {
+        "pending_review": {"awaiting_payment", "rejected", "cancelled"},
+        "awaiting_payment": {"rejected", "cancelled"},
+    }
+    if order.status == data.status:
+        return {"data":{"id":order.id,"status":order.status,"updated":False}}
+    if data.status not in allowed_targets.get(order.status, set()):
+        raise HTTPException(409,detail={"code":"ORDER_STATUS_TRANSITION_INVALID","message":"Perubahan status order ini tidak diizinkan."})
+    previous_status = order.status
     order.status=data.status; order.updated_at=now()
     db.add(AuditEvent(id=str(uuid4()),actor=os.getenv("ADMIN_EMAIL","admin"),action="order.status_updated",target=order.id,
-        details=json.dumps({"status":data.status},ensure_ascii=False),created_at=now())); db.commit()
+        details=json.dumps({"from":previous_status,"to":data.status},ensure_ascii=False),created_at=now())); db.commit()
     return {"data":{"id":order.id,"status":order.status,"updated":True}}
 
 @router.get("/api/public/settings")
