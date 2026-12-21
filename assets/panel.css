@@ -11,3 +11,22 @@ section[id]{scroll-margin-top:25px}section{margin-bottom:18px}h1{letter-spacing:
 
 /* API integration states */
 .api-state-loading{color:#bcd0e5}.api-state-error{color:var(--danger)}.api-state-success{color:var(--mint)}.api-state-idle{color:var(--muted)}
+
+
+/* Shared form and panel polish: consistent controls, readable hierarchy, and touch-friendly layout. */
+label{display:block;color:#c8d8e8;font-weight:650;margin:12px 0 6px}
+.field{display:block;min-height:44px;padding:10px 12px;margin-top:6px;border:1px solid #2a435b;border-radius:10px;color:var(--text);background:#081522}
+.field::placeholder{color:#6f879d}
+textarea.field{min-height:96px;resize:vertical}
+select.field{cursor:pointer}
+form{margin:12px 0}
+form .btn{margin-top:14px;min-height:44px}
+button:disabled{opacity:.55;cursor:wait;transform:none!important}
+.metric{font-variant-numeric:tabular-nums}
+.card{border-radius:18px}
+.menu{border:1px solid var(--line);border-radius:16px;padding:18px}
+.table-wrap{box-shadow:0 8px 24px #0002}
+.api-state-loading:before{background:#6ca8ff;box-shadow:0 0 12px #6ca8ff}
+.api-state-error:before{background:var(--danger);box-shadow:0 0 12px #ff8b98}
+.api-state-success:before{background:var(--mint);box-shadow:0 0 12px #67e8c5}
+@media(max-width:800px){.menu{padding:14px}.layout>div{min-width:0}.table-wrap{max-width:100%}}

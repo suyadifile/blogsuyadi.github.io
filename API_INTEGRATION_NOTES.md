@@ -1,99 +1,71 @@
-# PionPerkasa VPN Web Panel — Frontend / API Integration Notes
+# PionPerkasa VPN — Frontend/API Integration
 
-This repository hosts the static public website and panel UI on GitHub Pages. It is not the VPN server or backend. No credentials, payment secrets, private keys, or live customer records belong in this repository.
+GitHub Pages hosts the static public website and member/admin UI. FastAPI/PostgreSQL belongs on a separate backend host. No secrets, private keys, payment credentials or live customer records belong in this repository.
 
 ## Frontend routes
-- `/` or `index.html`: public landing page and service catalog placeholder
-- `member.html`: member dashboard, account list, trial/order request, billing/deposit, login/register/recovery
-- `admin.html`: admin dashboard, members, VPN account lifecycle, servers/nodes, jobs, transactions, catalog, website/system settings, audit\n- `admin-login.html`: static admin login + conditional MFA challenge UI preview\n- `assets/session-ui.js`: API-backed session status and logout UI on member/admin panel pages
 
-## Current behavior
-- Static responsive HTML/CSS/JS.
-- Member/admin tables are empty states, not fabricated live records.
-- Demo forms display frontend notices and do not submit data.
-- Package prices and business rules are not hardcoded as actual products.
-- Admin preview is not protected by authentication and must not be treated as a production admin console. `admin-login.html` is only an auth UX scaffold; it does not secure `admin.html` or establish a trusted session by itself.
-- UI assets shared by panels: `assets/panel.css`, `assets/panel.js`.
+- `index.html`: branded landing page, public settings and active catalog loaded from API when configured
+- `member.html`: register, login, recovery/reset, profile and order request/history; wallet, VPN account list and transaction APIs are not implemented
+- `admin-login.html`: standard admin email/password login, no MFA
+- `admin.html`: admin dashboard/member list, catalog CRUD, order review, settings, integration overview and audit events
 
-## Integration principles
-1. Keep GitHub Pages as public frontend only; put API, authentication, billing, provisioning, and database in a separate backend.
-2. Configure a single API base URL in a non-secret frontend config (for example `assets/config.js`) only when the backend endpoint is finalized. Public URLs are not secrets.
-3. Use HTTPS and strict CORS allowlisting for the public site origin.
-4. Use backend-managed secure sessions (prefer HttpOnly, Secure, SameSite cookies) or a documented token approach; never store admin secrets or payment gateway keys in localStorage or source code.
-5. Admin API must enforce authentication, role permissions, step-up/MFA for sensitive operations, rate limiting, and audit events server-side. Hiding buttons in frontend is not access control.
-6. Validate all inputs server-side. Treat frontend validation as usability only.
-7. Never report a payment as successful based only on browser redirect or user upload. Verify gateway/webhook server-side.
-8. Provisioning actions should be asynchronous jobs with idempotency, status tracking, safe retries, and audit trail.
-9. Only show a member their own accounts and configuration. Avoid logging credentials/config URIs in browser console or analytics.
-10. Serve QR/config details only after authenticated API authorization; support revoke/rotate if backend policy allows.
+## API adapter
 
-## API adapter foundation (implemented, backend still absent)\n- `assets/config.js` exposes a public `API_BASE_URL` placeholder and request timeout. Keep it empty until the real HTTPS API origin is finalized. It must contain no secrets.\n- `assets/api.js` provides `window.PionPerkasaApi` (`get`, `post`, `put`, `delete`, generic `request`) with JSON handling, timeout, structured errors, `credentials: include`, no-store cache, and redirect rejection.\n- The adapter is transport plumbing only: it does not implement login, OTP, CSRF strategy, permissions, payment verification, or VPN provisioning. No page is wired to it yet, so existing preview behavior remains unchanged.\n- Before enabling it, backend must define cookie/session and CSRF protections, CORS for `https://pionperkasa.my.id`, and a finalized API origin. Test on staging first.\n\n## Suggested API resource contract (draft, not implemented)
-- `GET /api/public/catalog`: active packages and public service terms
-- `POST /api/auth/register`: registration request
-- `POST /api/auth/verify-email`: email OTP/verification
-- `POST /api/auth/login`: create member authenticated session\n- `GET /api/auth/session`: return current member session status and safe display identity\n- `POST /api/auth/logout`: invalidate member session server-side\n- `POST /api/admin/auth/login`: administrator login; return MFA challenge when policy requires\n- `GET /api/admin/auth/session`: return current admin session status and safe identity\n- `POST /api/admin/auth/logout`: invalidate admin session server-side\n- `POST /api/admin/auth/verify`: validate admin MFA challenge and establish secure session
-- `POST /api/auth/recovery`: password recovery request
-- `GET /api/member/profile`: authenticated member profile (frontend accepts direct object or `data` wrapper; display fields: `display_name`/`name`, `email`, `status`, `created_at`)
-- `GET /api/member/accounts`: own VPN accounts (direct array or `data` wrapper with `items`/`accounts`; fields `username`/`account_name`/`name`, `server_name`/`server`, `status`, `expires_at`)
-- `GET /api/member/orders`: own order history/status (direct array or `data` wrapper with `items`/`orders`)
-- `GET /api/member/transactions`: own transaction history (direct array or `data` wrapper with `items`/`transactions`; fields `id`, `created_at`/`date`, `type`/`description`, `amount_label`/`amount`, `status`)
-- `GET /api/member/profile`: authenticated member profile
-- `GET /api/member/accounts`: own VPN accounts and lifecycle status
-- `GET /api/member/accounts/{id}/config`: authorized configuration/QR response
-- `POST /api/member/orders`: create trial/purchase order request
-- `GET /api/member/orders`: own order history/status
-- `POST /api/member/deposits`: create deposit/payment intent
-- `GET /api/member/transactions`: own transaction history
-- `GET /api/admin/dashboard`: role-protected operational summary
-- `GET/POST /api/admin/members`: member listing and permitted management
-- `GET/POST /api/admin/accounts`: account lifecycle requests
-- `GET/POST /api/admin/servers` and `/api/admin/nodes`: server/node management
-- `GET /api/admin/jobs`: provisioning job status\n- `GET /api/admin/transactions`: admin transaction listing (read-only UI scaffold)
-- `GET/POST /api/admin/catalog`: package catalog management
-- `GET/POST /api/admin/settings`: non-secret website/system settings
-- `GET /api/admin/audit`: permission-restricted audit log
+- `assets/config.js` contains public `API_BASE_URL` and timeout settings. API origin is intentionally blank until staging is approved.
+- `assets/api.js` supports GET/POST/PUT/DELETE, JSON, timeout, structured errors, credentialed requests, no-store caching, redirect rejection and in-memory CSRF token capture.
+- Cookie auth requires HTTPS, exact CORS origins, secure session cookies and CSRF headers. Frontend hiding is not authorization; every protected route checks the backend session.
+- Admin login uses standard password login without MFA. A single admin identity is configured privately in environment variables.
 
-## Contract conventions to decide with backend
-- Frontend currently accepts direct JSON payloads or an object wrapper with `data`; list resources accept arrays or `items`/resource-named arrays. Backend should standardize one canonical response envelope.
-- JSON request/response format and error envelope
-- Pagination, filtering, sorting, and date/time format (UTC ISO 8601)
-- Stable resource IDs and idempotency keys for order/payment/provisioning actions
-- Session expiry, logout, CSRF protections, OTP/MFA flow, and admin roles
-- Account expiry semantics and Xray delete confirmation/retry behavior
-- Package attributes and pricing are supplied by backend catalog, not frontend assumptions
+## Implemented API routes
 
-## Deployment verification
-Git commits confirm files were written to the repository. They do not alone prove GitHub Pages build success, DNS/custom-domain propagation, or live browser rendering. Verify Pages workflow and test desktop/mobile after publish.
+### Public
+- `GET /health`
+- `GET /api/public/settings`: safe site name/logo/favicon/copy and published announcement; never returns secret settings
+- `GET /api/public/catalog`: active packages from admin-managed catalog
 
+### Member auth / profile / orders
+- `POST /api/auth/register`
+- `POST /api/auth/verify-email`
+- `POST /api/auth/login` (requires CSRF token obtained from session endpoint)
+- `GET /api/auth/session`
+- `POST /api/auth/logout`
+- `POST /api/auth/recovery` (generic anti-enumeration response)
+- `POST /api/auth/reset-password` (single-use token and session revocation)
+- `GET /api/member/profile`
+- `GET /api/member/orders`
+- `POST /api/member/orders` (active catalog package; order starts `pending_review`, no payment or VPN provisioning)
 
-## Response contract standardization (frontend guidance)
-- Recommended success envelope: `{ data: resource, meta: {} }`; list endpoints should return `data` as an array. Existing member renderers tolerate direct payloads and limited `data`/`items` wrappers for compatibility.
-- Recommended error envelope: `{ error: { code: "VALIDATION_ERROR", message: "Readable message", details: {} } }`. The adapter also reads a top-level `message` or a string/object `error` when available.
-- HTTP status guidance: 401 unauthenticated, 403 forbidden, 404 route/resource missing, 409 state conflict, 422 validation, 429 rate limited, 5xx backend failure.
-- `assets/api.js` now rejects malformed JSON and empty non-204 responses, and marks timeout/network/invalid-payload failures with structured codes. This is frontend transport validation, not proof that the backend response is semantically correct.
-- `assets/api-ui.js` maps common HTTP statuses to consistent user-facing messages. Backend must still enforce authorization, validation, idempotency, payment confirmation, and ownership checks.
+### Admin
+- `POST /api/admin/auth/login` (CSRF token required; no MFA)
+- `GET /api/admin/auth/session`
+- `POST /api/admin/auth/logout`
+- `GET /api/admin/dashboard`
+- `GET /api/admin/members`
+- `GET /api/admin/catalog`, `POST /api/admin/catalog`, `PUT /api/admin/catalog/{id}`
+- `GET /api/admin/orders`, `PUT /api/admin/orders/{id}` (review statuses only; cannot mark paid)
+- `GET /api/admin/settings`, `PUT /api/admin/settings`
+- `GET /api/admin/audit`
 
+Unknown account, wallet, payment, provisioning and server/node APIs return 501 rather than fake success.
 
-## Member dashboard summary (frontend draft)
-- Dashboard active-account count uses only account status values `active` or `aktif` (case-insensitive); unknown statuses are not counted as active.
-- Nearest expiry uses valid future `expires_at` timestamps from the member accounts response, parsed as date/time; expired or invalid timestamps are ignored. Backend should provide ISO 8601 timestamps with timezone.
-- Pending transaction count uses explicit statuses `pending`, `menunggu`, `menunggu pembayaran`, or `awaiting_payment` (case-insensitive). Other statuses are not guessed as pending.
-- Wallet balance is read only from `GET /api/member/wallet`, expected to return `balance` or `balance_label` directly or in a `data` wrapper. Currency and display formatting should be backend-defined; frontend does not calculate balance from transaction history.
-- These are frontend contract drafts only. No backend endpoint or real customer data is confirmed live.
+## Security implementation and limits
 
+- Member passwords use Argon2id; email verification and reset tokens are random, single-use, expiring and stored as digests.
+- Session token values are random and stored hashed server-side; sessions expire and can be revoked. Password reset revokes member sessions.
+- Login throttling is persisted by hashed IP/email key: 10 attempts in 15 minutes trigger a 15-minute block. Abuse monitoring and concurrency/load testing remain pending.
+- CSRF token is returned from the session endpoint and held in frontend memory; login and cookie-authenticated mutations require it.
+- Admin settings store payment API/webhook secrets and Cloudflare token encrypted with Fernet under private `SETTINGS_ENCRYPTION_KEY`; secret values are masked/write-only. Losing the encryption key makes stored secrets unrecoverable.
+- Admin settings changes and catalog/order changes create audit events. Admin role hierarchy and login/security audit coverage are still limited.
+- Cloudflare SSL settings currently store configuration only; no DNS/SSL API action is performed.
 
-## Order / deposit frontend response handling
-- A successful HTTP response is displayed as a backend response only; frontend must not imply payment is settled or VPN credentials are provisioned.
-- Recommended order response: `{ "request_id": "...", "status": "pending_review", "message": "..." }`. The backend should return a stable order/request ID and a lifecycle status such as `pending_review`, `awaiting_payment`, `paid`, `provisioning`, `active`, `failed`, or `cancelled`.
-- Recommended deposit response: `{ "deposit_id": "...", "status": "awaiting_payment", "payment_url": "...", "expires_at": "...", "message": "..." }`. Frontend should show the payment link only when it is a valid HTTPS URL from the trusted backend. Do not treat a browser redirect as proof of payment; payment status must be verified by backend webhook/provider reconciliation.
-- If backend response lacks an identifier or explicit status, show a neutral “response received, status not provided” message. Avoid interpreting a 2xx response as final completion.
-- Error responses should use the documented structured error envelope and expose safe user-facing messages only; never render raw stack traces or provider secrets.
-- These are API contract recommendations, not evidence that backend order, billing, or payment processing exists.
+## Production blockers
 
+- Real SMTP delivery and browser E2E.
+- Admin user/role management and expanded audit.
+- Trusted payment gateway integration, signed webhooks, replay protection and reconciliation.
+- VPN node/panel adapter, provisioning worker, account lifecycle/expiry, retries and safe deletion.
+- Wallet/deposit, cache cleanup, plugin registry/adapter activation.
+- Approved package terms/pricing, support contacts, legal/service policies.
+- Staging backup/restore, TLS/CORS/cookie review and production security review.
 
-## Member session UI and private-data gate (frontend scaffold)
-- Member panel now hides dashboard, VPN account, wallet, and profile data areas until `GET /api/auth/session` confirms `authenticated: true` from the backend.
-- Session response may be direct JSON or `{ data: ... }`; safe identity fields may include `display_name` or `email`. Any other response shape is treated as unauthenticated.
-- Session status errors and preview mode remain fail-closed for private UI. The frontend does not store bearer tokens or session IDs; API adapter uses credentialed requests for backend-managed cookies.
-- Logout is considered complete only after `POST /api/auth/logout` succeeds. A failed request keeps the UI in its current session state and displays an error.
-- This is only a UI gate. It is not security enforcement: backend must validate session and ownership on every member API request and return 401/403 without exposing private data. A static GitHub Pages site cannot secure data already sent to a browser.
+Do not configure a production API URL or enter live customer/payment credentials until the backend has passed staging acceptance and security review.
